@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 // Pages anyone can open. Each must render and have no serious or critical
 // accessibility problems (axe-core, WCAG 2 A/AA).
-const PAGES = ["/voorbeeld", "/login", "/register", "/gids", "/privacy", "/feedback"];
+const PAGES = ["/voorbeeld", "/login", "/register", "/gids", "/privacy", "/feedback", "/catalogus"];
 
 for (const path of PAGES) {
   test(`${path} renders and is accessible`, async ({ page }) => {
@@ -19,6 +19,12 @@ for (const path of PAGES) {
 test("signed-out visitors are sent to the login page", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page).toHaveURL(/\/login/);
+});
+
+test("a release page stays public when the barcode is unknown", async ({ page }) => {
+  const response = await page.goto("/uitgave/ab");
+  expect(response?.status()).toBe(404);
+  await expect(page).not.toHaveURL(/\/login/);
 });
 
 test("the film-list admin pages ask signed-out visitors to log in", async ({ page }) => {

@@ -1,0 +1,209 @@
+import type { Metadata } from "next";
+import { cache } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getPublicRelease } from "@/actions/public-releases";
+import { GuideShell } from "@/components/guide-shell";
+import { Poster } from "@/components/movie/poster";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { getDictionary, format, type Dictionary } from "@/lib/i18n/dictionary";
+import { editionLabel } from "@/lib/edition-label";
+import { languageName } from "@/lib/copy-details";
+import { getLocale } from "@/lib/preferences";
+import { clipText, releaseJsonLd, releasePath, yearFromDate, type PublicRelease, type ReleaseTitleInfo } from "@/lib/public-release";
+import { isSeries, titleHref } from "@/lib/titles";
+import { seasonsShort } from "@/lib/seasons";
+import { SITE_URL } from "@/lib/site";
+import { createClient } from "@/lib/supabase/server";
+import { getTitleDetail } from "@/lib/tmdb/server";
+import { posterUrl } from "@/types/tmdb";
+
+type Props = { params: Promise<{ barcode: string }> };
+
+const load = cache(async (barcode: string) => getPublicRelease(decodeURIComponent(barcode)));
+
+const titlesForBarcode = cache(async (barcode: string, locale: string) => {
+  const release = await load(barcode);
+  if (!release) return [] as ReleaseTitleInfo[];
+  return titlesFor(release, locale);
+});
+
+async function titlesFor(release: PublicRelease, locale: string): Promise<ReleaseTitleInfo[]> {
+  return Promise.all(
+    release.films.map(async (film) => {
+      const detail = await getTitleDetail(film.tmdbId, locale).catch(() => null);
+      return {
+        tmdbId: film.tmdbId,
+        name: detail?.title ?? `TMDB #${Math.abs(film.tmdbId)}`,
+        overview: detail?.overview?.trim() || null,
+        year: yearFromDate(detail?.release_date),
+        image: posterUrl(detail?.poster_path ?? null, "w500"),
+        posterPath: detail?.poster_path ?? null,
+      };
+    }),
+  );
+}
+
+function headline(release: PublicRelease, titles: ReleaseTitleInfo[]) {
+  if (release.isBox) return release.boxName ?? titles.map((title) => title.name).join(" + ");
+  return titles[0]?.name ?? release.barcode;
+}
+
+function descriptionFor(dict: Dictionary, locale: string, release: PublicRelease, titles: ReleaseTitleInfo[]) {
+  const name = headline(release, titles);
+  const year = titles[0]?.year;
+  const languages = (codes: string[]) => codes.map((code) => languageName(code, locale)).join(", ");
+  const lead = format(dict.uitgave_meta_lead, name, year ? ` (${year})` : "", release.type);
+  const parts = [
+    lead,
+    release.editie !== "Normaal" ? release.editie : null,
+    release.label,
+    release.region ? (release.region === "Regiovrij" ? dict.details_region_free : format(dict.details_region_value, release.region)) : null,
+    release.subtitles.length ? format(dict.uitgave_meta_subs, languages(release.subtitles)) : null,
+    format(dict.uitgave_meta_ean, release.barcode),
+  ].filter(Boolean);
+  const overview = titles.find((title) => title.overview)?.overview;
+  return clipText(`${parts.join(" · ")}.${overview ? ` ${overview}` : ""}`);
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { barcode } = await params;
+  const release = await load(barcode);
+  const dict = getDictionary(await getLocale());
+  if (!release) return { title: dict.catalog_title, robots: { index: false, follow: false } };
+  const locale = await getLocale();
+  const titles = await titlesForBarcode(barcode, locale);
+  const name = headline(release, titles);
+  const title = format(dict.uitgave_meta_title, name, release.type, release.barcode);
+  const description = descriptionFor(dict, locale, release, titles);
+  const path = releasePath(release.barcode);
+  const image = titles.find((item) => item.image)?.image;
+  return {
+    title,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      title,
+      description,
+      url: path,
+      type: "website",
+      ...(image ? { images: [{ url: image, alt: name }] } : {}),
+    },
+  };
+}
+
+export default async function ReleasePage({ params }: Props) {
+  const { barcode } = await params;
+  const locale = await getLocale();
+  const dict = getDictionary(locale);
+  const release = await load(barcode);
+  if (!release) notFound();
+  const titles = await titlesForBarcode(barcode, locale);
+  const name = headline(release, titles);
+  const canonical = `${SITE_URL}${releasePath(release.barcode)}`;
+  const jsonLd = releaseJsonLd(release, titles, canonical);
+  let signedIn = false;
+  try {
+    const supabase = await createClient();
+    signedIn = !!(await supabase.auth.getUser()).data.user;
+  } catch {
+    signedIn = false;
+  }
+  const addHref = signedIn ? titleHref(release.films[0]?.tmdbId ?? 0) : `/register?ref=uitgave`;
+
+  return (
+    <GuideShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <Link href="/catalogus" className="text-sm font-medium text-primary hover:underline">
+        {dict.uitgave_back}
+      </Link>
+      <article className="mt-6 flex flex-col gap-8">
+        <div className="flex flex-col gap-6 sm:flex-row">
+          <div className="flex shrink-0 gap-3">
+            {titles.slice(0, 4).map((title) => (
+              <Poster key={title.tmdbId} path={title.posterPath} title={title.name} size="md" className="w-28 sm:w-40" priority />
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-col gap-3">
+            <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">{release.type}</p>
+            <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">{name}</h1>
+            <p className="text-muted-foreground">
+              {[titles[0]?.year, release.editie !== "Normaal" ? editionLabel(release.editie, locale) : null, release.label].filter(Boolean).join(" · ")}
+            </p>
+            {titles[0]?.overview && !release.isBox && <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{titles[0].overview}</p>}
+          </div>
+        </div>
+
+        <dl className="grid gap-4 rounded-card border border-border/70 bg-card p-5 sm:grid-cols-2">
+          <Spec label={dict.uitgave_ean} value={release.barcode} mono />
+          <Spec label={dict.uitgave_format} value={release.type} />
+          <Spec label={dict.uitgave_edition} value={editionLabel(release.editie, locale)} />
+          {release.label && <Spec label={dict.details_label} value={release.label} />}
+          {release.region && (
+            <Spec label={dict.details_region} value={release.region === "Regiovrij" ? dict.details_region_free : format(dict.details_region_value, release.region)} />
+          )}
+          {release.cut && <Spec label={dict.details_cut} value={release.cut} />}
+          {release.audio.length > 0 && <Spec label={dict.details_audio} value={release.audio.map((code) => languageName(code, locale)).join(", ")} />}
+          {release.subtitles.length > 0 && <Spec label={dict.details_subtitles} value={release.subtitles.map((code) => languageName(code, locale)).join(", ")} />}
+          {release.isBox && release.boxName && <Spec label={dict.uitgave_box} value={release.boxName} />}
+        </dl>
+
+        {release.isBox && (
+          <section className="flex flex-col gap-3">
+            <h2 className="font-display text-2xl font-semibold tracking-tight">{dict.uitgave_contents}</h2>
+            <ul className="flex flex-col gap-3">
+              {titles.map((title) => {
+                const film = release.films.find((item) => item.tmdbId === title.tmdbId);
+                const seasons = seasonsShort(film?.seasons);
+                return (
+                  <li key={title.tmdbId} className="flex items-start gap-3 rounded-card border border-border/70 bg-card p-3">
+                    <Poster path={title.posterPath} title={title.name} size="xs" className="w-12 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-medium">{title.name}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {[title.year, isSeries(title.tmdbId) ? dict.picker_kind_series : null, seasons?.label].filter(Boolean).join(" · ")}
+                      </p>
+                      {title.overview && <p className="mt-1 line-clamp-3 text-sm text-muted-foreground">{title.overview}</p>}
+                    </div>
+                    {seasons && <Badge variant="outline" className="ml-auto shrink-0">{seasons.label}</Badge>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {!release.isBox && release.films[0] && isSeries(release.films[0].tmdbId) && seasonsShort(release.films[0].seasons) && (
+          <p className="text-sm text-muted-foreground">
+            {dict.uitgave_seasons}: {seasonsShort(release.films[0].seasons)?.label}
+          </p>
+        )}
+
+        <section className="flex flex-col gap-3 rounded-card border border-primary/30 bg-primary/5 p-6">
+          <h2 className="font-display text-2xl font-semibold tracking-tight">{dict.uitgave_cta_title}</h2>
+          <p className="max-w-prose text-muted-foreground">{dict.uitgave_cta_body}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <Link href={addHref}>{dict.uitgave_cta_add}</Link>
+            </Button>
+            {!signedIn && (
+              <Button asChild variant="outline">
+                <Link href="/register?ref=uitgave">{dict.uitgave_cta_signup}</Link>
+              </Button>
+            )}
+          </div>
+        </section>
+      </article>
+    </GuideShell>
+  );
+}
+
+function Spec({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dd className={mono ? "font-mono text-sm" : "text-sm"}>{value}</dd>
+    </div>
+  );
+}
