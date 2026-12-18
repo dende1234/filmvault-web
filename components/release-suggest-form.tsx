@@ -86,12 +86,15 @@ export function ReleaseSuggestForm({
   format,
   current,
   pending,
+  missingDetails = false,
 }: {
   signedIn: boolean;
   barcode: string;
   format: string;
   current: NormalizedMeta;
   pending: MyMetadataSuggestion | null;
+  /** Signed-out visitors, and this release has no label, region or languages. */
+  missingDetails?: boolean;
 }) {
   const { t } = useT();
   const router = useRouter();
@@ -156,9 +159,24 @@ export function ReleaseSuggestForm({
       </div>
 
       {!signedIn ? (
-        <Button asChild className="w-fit">
-          <Link href={loginHref}>{t("suggest_sign_in")}</Link>
-        </Button>
+        <div className="flex flex-col items-start gap-3">
+          {missingDetails && (
+            <p className="max-w-prose text-sm text-foreground">
+              {t("uitgave_missing_nudge")}{" "}
+              <Link href="/register?ref=uitgave" className="font-medium text-primary underline-offset-2 hover:underline">
+                {t("uitgave_missing_signup")}
+              </Link>
+            </p>
+          )}
+          <Button asChild className="w-fit">
+            <Link href={loginHref}>{t("suggest_sign_in")}</Link>
+          </Button>
+          {missingDetails && (
+            <Link href="/voorbeeld" className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+              {t("uitgave_try_without_account")}
+            </Link>
+          )}
+        </div>
       ) : (
         <form
           className="flex flex-col gap-4"

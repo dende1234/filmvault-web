@@ -6,6 +6,8 @@ import { GUIDES, GUIDE_UI, getGuide } from "@/lib/guides";
 import { GuideShell } from "@/components/guide-shell";
 import { Button } from "@/components/ui/button";
 import { NewsletterSignup } from "@/components/newsletter-signup";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { breadcrumbJsonLd, jsonLdHtml } from "@/lib/structured-data";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -35,9 +37,15 @@ export default async function GuidePage({ params }: Props) {
   if (!guide) notFound();
   const ui = GUIDE_UI[guide.lang];
   const others = GUIDES.filter((g) => g.slug !== guide.slug && g.lang === guide.lang);
+  const crumbs = breadcrumbJsonLd(SITE_URL, [
+    { name: SITE_NAME, path: "/" },
+    { name: ui.index, path: "/gids" },
+    { name: guide.title, path: `/gids/${guide.slug}` },
+  ]);
 
   return (
     <GuideShell>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(crumbs) }} />
       <Link href="/gids" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> {ui.all}
       </Link>

@@ -15,10 +15,12 @@ import { editionLabel } from "@/lib/edition-label";
 import { languageName } from "@/lib/copy-details";
 import { getLocale } from "@/lib/preferences";
 import { storedMeta } from "@/lib/metadata-suggestion";
-import { clipText, releaseJsonLd, releasePath, yearFromDate, type PublicRelease, type ReleaseTitleInfo } from "@/lib/public-release";
+import { clipText, releaseDetailsMissing, releaseJsonLd, releasePath, yearFromDate, type PublicRelease, type ReleaseTitleInfo } from "@/lib/public-release";
+import { titleOverviewPath } from "@/lib/public-title";
 import { isSeries, titleHref } from "@/lib/titles";
 import { seasonsShort } from "@/lib/seasons";
-import { SITE_URL } from "@/lib/site";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { breadcrumbJsonLd, jsonLdHtml } from "@/lib/structured-data";
 import { createClient } from "@/lib/supabase/server";
 import { getTitleDetail } from "@/lib/tmdb/server";
 import { posterUrl } from "@/types/tmdb";
@@ -82,17 +84,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = format(dict.uitgave_meta_title, name, release.type, release.barcode);
   const description = descriptionFor(dict, locale, release, titles);
   const path = releasePath(release.barcode);
-  const image = titles.find((item) => item.image)?.image;
   return {
     title,
     description,
     alternates: { canonical: path },
+    // The share image is ./opengraph-image.tsx. Setting images here would replace it.
     openGraph: {
       title,
       description,
       url: path,
       type: "website",
-      ...(image ? { images: [{ url: image, alt: name }] } : {}),
     },
   };
 }
@@ -128,10 +129,21 @@ export default async function ReleasePage({ params }: Props) {
     subtitle_languages: release.subtitles,
   });
   const titleLinks = release.films.filter((film, index, all) => all.findIndex((item) => item.tmdbId === film.tmdbId) === index);
+  const sole = !release.isBox && titleLinks.length === 1 ? titleLinks[0] : null;
+  const solePath = sole ? titleOverviewPath(sole.tmdbId) : null;
+  const soleName = sole ? titles.find((item) => item.tmdbId === sole.tmdbId)?.name : null;
+  const releaseCrumb = soleName && soleName === name ? `${name} (${release.type})` : name;
+  const crumbs = breadcrumbJsonLd(SITE_URL, [
+    { name: SITE_NAME, path: "/" },
+    { name: dict.catalog_kicker, path: "/catalogus" },
+    ...(solePath && soleName ? [{ name: soleName, path: solePath }] : []),
+    { name: releaseCrumb, path: releasePath(release.barcode) },
+  ]);
 
   return (
     <GuideShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(crumbs) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} />
       <Link href="/catalogus" className="text-sm font-medium text-primary hover:underline">
         {dict.uitgave_back}
       </Link>
@@ -211,7 +223,14 @@ export default async function ReleasePage({ params }: Props) {
           </p>
         )}
 
-        <ReleaseSuggestForm signedIn={signedIn} barcode={release.barcode} format={release.type} current={catalogueMeta} pending={pending} />
+        <ReleaseSuggestForm
+          signedIn={signedIn}
+          barcode={release.barcode}
+          format={release.type}
+          current={catalogueMeta}
+          pending={pending}
+          missingDetails={releaseDetailsMissing(release)}
+        />
 
         <section className="flex flex-col gap-3 rounded-card border border-primary/30 bg-primary/5 p-6">
           <h2 className="font-display text-2xl font-semibold tracking-tight">{dict.uitgave_cta_title}</h2>

@@ -6,6 +6,7 @@ import {
   isoDuration,
   movieTitleFacts,
   parseTitleOverview,
+  popularCatalogTitles,
   releaseCompareFields,
   seriesTitleFacts,
   sitemapTitleBudget,
@@ -94,6 +95,24 @@ describe("release comparison", () => {
   });
 });
 
+describe("catalogue title row", () => {
+  it("prefers titles with more releases and skips a repeated id", () => {
+    const names = new Map([
+      [603, { name: "The Matrix", posterPath: "/m.jpg" }],
+      [-1399, { name: "Show", posterPath: null }],
+    ]);
+    const links = popularCatalogTitles(
+      [{ films: [{ tmdbId: 603 }, { tmdbId: 603 }] }, { films: [{ tmdbId: -1399 }] }, { films: [{ tmdbId: 0 }] }],
+      names,
+      { 603: 1, [-1399]: 4 },
+      6,
+    );
+    expect(links.map((link) => link.titleId)).toEqual([-1399, 603]);
+    expect(links[1]).toMatchObject({ href: "/titel/film/603", name: "The Matrix", posterPath: "/m.jpg" });
+    expect(links[0].href).toBe("/titel/serie/1399");
+  });
+});
+
 describe("title facts and JSON-LD", () => {
   it("keeps a film page usable when TMDB does not answer", () => {
     expect(movieTitleFacts(603, null)).toMatchObject({ name: "TMDB #603", fromTmdb: false, kind: "movie", runtime: null, image: null });
@@ -133,7 +152,7 @@ describe("title facts and JSON-LD", () => {
     expect(seriesTitleFacts(-5, null).name).toBe("TMDB #5");
   });
 
-  it("describes a film as Movie and a series as TVSeries, with an offer per release", () => {
+  it("describes a film as Movie and a series as TVSeries, with a product per release and no offer", () => {
     const film = movieTitleFacts(603, { title: "The Matrix", overview: "Een keuze.", release_date: "1999-03-31", runtime: 136, poster_path: "/m.jpg" });
     const releases = sortPublicReleases([
       release({ barcode: "8712345678906", type: "Blu-ray", editie: "Steelbook", label: "Warner", region: "Regiovrij", subtitle_languages: ["nl"] }),
@@ -145,10 +164,10 @@ describe("title facts and JSON-LD", () => {
       "@type": "Product",
       gtin13: "8712345678906",
       brand: { name: "Warner" },
-      offers: { "@type": "Offer", url: "https://www.filmory.nl/uitgave/8712345678906" },
+      url: "https://www.filmory.nl/uitgave/8712345678906",
     });
-    expect(JSON.stringify(json)).not.toMatch(/media_kind|personal_note|user_id|collection_id/);
-    expect(json["@graph"][1]).not.toHaveProperty("offers.price");
+    expect(JSON.stringify(json)).not.toMatch(/media_kind|personal_note|user_id|collection_id|"Offer"/);
+    expect(json["@graph"][1]).not.toHaveProperty("offers");
 
     const series = seriesTitleFacts(-1399, { name: "Show", number_of_seasons: 8, episode_run_time: [55] });
     const seriesJson = titleJsonLd(series, [release({ tmdb_movie_id: -1399, seasons: [1, 2, 3] })], "https://www.filmory.nl/titel/serie/1399");

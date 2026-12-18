@@ -5,12 +5,16 @@ import { GuideShell } from "@/components/guide-shell";
 import { Poster } from "@/components/movie/poster";
 import { AllReleasesLink } from "@/components/title-releases";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { getDictionary, format, type Locale } from "@/lib/i18n/dictionary";
 import { editionLabel } from "@/lib/edition-label";
 import { getLocale } from "@/lib/preferences";
 import { releasePath, yearFromDate, type PublicRelease, type ReleaseTitleInfo } from "@/lib/public-release";
-import { SITE_URL } from "@/lib/site";
+import { popularCatalogTitles } from "@/lib/public-title";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { seasonsShort } from "@/lib/seasons";
+import { breadcrumbJsonLd, jsonLdHtml } from "@/lib/structured-data";
+import { createClient } from "@/lib/supabase/server";
 import { getTitleDetail } from "@/lib/tmdb/server";
 import { posterUrl } from "@/types/tmdb";
 
@@ -46,6 +50,15 @@ async function titlesFor(ids: number[], locale: string): Promise<Map<number, Rel
   return new Map(entries);
 }
 
+async function signedIn(): Promise<boolean> {
+  try {
+    const supabase = await createClient();
+    return !!(await supabase.auth.getUser()).data.user;
+  } catch {
+    return false;
+  }
+}
+
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   const locale = await getLocale();
   const dict = getDictionary(locale);
@@ -54,13 +67,15 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const page = Number.isInteger(requested) && requested > 1 ? requested - 1 : 0;
   const { releases, hasMore } = await listPublicReleases(page);
   const titleIds = Array.from(new Set(releases.flatMap((release) => release.films.map((film) => film.tmdbId))));
-  const [titles, counts] = await Promise.all([titlesFor(titleIds, locale), countPublicReleasesByTitle(titleIds)]);
+  const [titles, counts, loggedIn] = await Promise.all([titlesFor(titleIds, locale), countPublicReleasesByTitle(titleIds), signedIn()]);
+  const path = page > 0 ? `/catalogus?pagina=${page + 1}` : "/catalogus";
+  const popular = page === 0 ? popularCatalogTitles(releases, titles, counts) : [];
   const itemList = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
     name: dict.catalog_title,
     description: dict.catalog_description,
-    url: page > 0 ? `${SITE_URL}/catalogus?pagina=${page + 1}` : `${SITE_URL}/catalogus`,
+    url: `${SITE_URL}${path}`,
     mainEntity: {
       "@type": "ItemList",
       itemListElement: releases.map((release, index) => ({
@@ -72,9 +87,15 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     },
   };
 
+  const crumbs = breadcrumbJsonLd(SITE_URL, [
+    { name: SITE_NAME, path: "/" },
+    { name: dict.catalog_kicker, path },
+  ]);
+
   return (
     <GuideShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(itemList).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(crumbs) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(itemList) }} />
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium uppercase tracking-[0.2em] text-primary">{dict.catalog_kicker}</p>
         <h1 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">{dict.catalog_title}</h1>
@@ -110,6 +131,53 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           )}
         </nav>
       )}
+      {popular.length > 0 && (
+        <section className="mt-12" aria-labelledby="catalog-popular">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 id="catalog-popular" className="font-display text-2xl font-semibold tracking-tight">
+              {dict.catalog_popular}
+            </h2>
+            <Link href="/voorbeeld" className="text-sm font-medium text-primary hover:underline">
+              {dict.catalog_try_first}
+            </Link>
+          </div>
+          <ul className="mt-4 grid grid-cols-2 gap-4 min-[480px]:grid-cols-3 sm:grid-cols-6">
+            {popular.map((item) => (
+              <li key={item.titleId}>
+                <Link
+                  href={item.href}
+                  className="group flex flex-col gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div aria-hidden="true">
+                    <Poster path={item.posterPath} title={item.name} size="sm" className="w-full" hover />
+                  </div>
+                  <span className="line-clamp-2 text-sm font-medium leading-snug group-hover:underline">{item.name}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section className="mt-10 flex flex-col gap-3 rounded-card border border-primary/30 bg-primary/5 p-6">
+        <h2 className="font-display text-2xl font-semibold tracking-tight">{dict.catalog_cta_title}</h2>
+        <p className="max-w-prose text-muted-foreground">{dict.catalog_cta_body}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {loggedIn ? (
+            <Button asChild>
+              <Link href="/collections">{dict.catalog_cta_collection}</Link>
+            </Button>
+          ) : (
+            <Button asChild>
+              <Link href="/register?ref=catalogus">{dict.uitgave_cta_signup}</Link>
+            </Button>
+          )}
+          {popular.length === 0 && (
+            <Link href="/voorbeeld" className="text-sm text-muted-foreground hover:text-foreground hover:underline">
+              {dict.catalog_try_first}
+            </Link>
+          )}
+        </div>
+      </section>
     </GuideShell>
   );
 }

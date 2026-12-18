@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { legacyHostRedirect } from "./lib/legacy-host";
 
 // Safe, low-risk security headers only — a full Content-Security-Policy is
 // deliberately not included here: a too-strict CSP can silently break TMDB
@@ -33,6 +34,10 @@ const nextConfig: NextConfig = {
         ? [{ protocol: "https" as const, hostname: supabaseHost, pathname: "/storage/v1/object/public/covers/**" }]
         : []),
     ],
+  },
+  async redirects() {
+    // Only the old production alias. Preview hosts never match.
+    return [legacyHostRedirect()];
   },
   async headers() {
     return [

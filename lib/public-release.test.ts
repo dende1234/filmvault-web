@@ -5,6 +5,7 @@ import {
   groupPublicReleases,
   isReleaseBarcode,
   publicBarcodeSelect,
+  releaseDetailsMissing,
   releaseJsonLd,
   releasePath,
   toPublicRelease,
@@ -96,5 +97,14 @@ describe("public releases", () => {
     expect(gtinProps("123")).toEqual({});
     expect(releasePath("8712345678906")).toBe("/uitgave/8712345678906");
     expect(isReleaseBarcode("12")).toBe(false);
+  });
+
+  it("treats label, region and languages as missing together, even when a cut is known", () => {
+    const bare = toPublicRelease([row({ cut: "Extended" })])!;
+    expect(releaseDetailsMissing(bare)).toBe(true);
+    const labeled = toPublicRelease([row({ label: "Arrow" })])!;
+    expect(releaseDetailsMissing(labeled)).toBe(false);
+    const spoken = toPublicRelease([row({ audio_languages: ["nl"] })])!;
+    expect(releaseDetailsMissing(spoken)).toBe(false);
   });
 });
