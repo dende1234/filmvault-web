@@ -27,6 +27,13 @@ test("a release page stays public when the barcode is unknown", async ({ page })
   await expect(page).not.toHaveURL(/\/login/);
 });
 
+test("the film-list admin pages ask signed-out visitors to log in", async ({ page }) => {
+  await page.goto("/admin/manage-films");
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto("/admin/manage-films/00000000-0000-4000-8000-000000000001");
+  await expect(page).toHaveURL(/\/login/);
+});
+
 
 test("sample collection can be filtered and demonstrates shopping without an account", async ({ page }) => {
   await page.goto("/voorbeeld");

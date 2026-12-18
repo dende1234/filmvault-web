@@ -148,6 +148,7 @@ export async function deleteBarcode(barcodeId: string): Promise<void> {
   const { error } = await supabase.from("barcodes").delete().eq("id", barcodeId);
   if (error) throw error;
   await logAdminAction("barcode_delete", { type: "barcode", id: barcodeId }, gone ?? {});
+  revalidatePath("/admin/manage-films");
 }
 
 async function getPendingBarcodeById(supabase: Awaited<ReturnType<typeof createClient>>, id: string): Promise<PendingBarcode> {
