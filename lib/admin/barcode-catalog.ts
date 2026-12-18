@@ -1,4 +1,5 @@
 import type { BarcodeCatalogUpdate } from "@/lib/validation";
+import { isMissingError } from "@/lib/admin/migrations";
 import { normalizeBarcode } from "@/lib/barcode";
 import { cleanLanguages } from "@/lib/copy-details";
 import { normalizeSeasons } from "@/lib/seasons";
@@ -14,8 +15,15 @@ export type CatalogQuery = {
   type: string;
   editie: string;
   kind: CatalogKind;
+  /** Rows missing label, region, audio or subtitles. */
+  missingMeta: boolean;
   page: number;
 };
+
+/** Release fields the "Mist metadata" filter treats as required. `cut` stays optional. */
+export const MISSING_META_FIELDS = ["label", "region", "audio_languages", "subtitle_languages"] as const;
+
+export type MissingMetaField = (typeof MISSING_META_FIELDS)[number];
 
 /** Columns an admin may write on `public.barcodes`. `media_kind` is generated
  * from `tmdb_movie_id` and must never be sent. Release columns are included
@@ -53,19 +61,27 @@ export function catalogPage(raw: string | undefined): number {
   return Math.min(page, 10_000);
 }
 
-export function parseCatalogQuery(sp: { q?: string; type?: string; editie?: string; kind?: string; page?: string }): CatalogQuery {
+export function parseCatalogQuery(sp: {
+  q?: string;
+  type?: string;
+  editie?: string;
+  kind?: string;
+  meta?: string;
+  page?: string;
+}): CatalogQuery {
   const kind: CatalogKind = sp.kind === "movie" || sp.kind === "tv" ? sp.kind : "";
   return {
     q: catalogSearchTerm(sp.q ?? ""),
     type: (sp.type ?? "").trim().slice(0, 80),
     editie: (sp.editie ?? "").trim().slice(0, 120),
     kind,
+    missingMeta: sp.meta === "missing",
     page: catalogPage(sp.page),
   };
 }
 
 export function catalogHasFilters(query: CatalogQuery): boolean {
-  return Boolean(query.q || query.type || query.editie || query.kind);
+  return Boolean(query.q || query.type || query.editie || query.kind || query.missingMeta);
 }
 
 export function catalogListHref(query: CatalogQuery): string {
@@ -74,9 +90,17 @@ export function catalogListHref(query: CatalogQuery): string {
   if (query.type) sp.set("type", query.type);
   if (query.editie) sp.set("editie", query.editie);
   if (query.kind) sp.set("kind", query.kind);
+  if (query.missingMeta) sp.set("meta", "missing");
   if (query.page > 0) sp.set("page", String(query.page));
   const s = sp.toString();
   return s ? `/admin/manage-films?${s}` : "/admin/manage-films";
+}
+
+/** Public release page for one EAN. Null when the row has no barcode yet. */
+export function releasePageHref(barcode: string | null | undefined): string | null {
+  const code = barcode?.trim() ?? "";
+  if (!code) return null;
+  return `/uitgave/${encodeURIComponent(code)}`;
 }
 
 export function catalogEditHref(id: string, query: CatalogQuery): string {
@@ -137,6 +161,56 @@ export function catalogOrFilter(q: string, titleIds: number[]): string | null {
 export function releaseYear(date: string | null | undefined): string | null {
   const year = date?.slice(0, 4);
   return year && /^\d{4}$/.test(year) ? year : null;
+}
+
+function blankText(value: string | null | undefined): boolean {
+  return !value?.trim();
+}
+
+function blankLanguages(value: string[] | null | undefined): boolean {
+  return !value?.some((item) => item.trim());
+}
+
+/** Which of label, region, audio and subtitles are null or empty.
+ * Whitespace-only text and language lists of blank codes count as empty.
+ * `cut` is not included. */
+export function missingReleaseMetaFields(row: {
+  label?: string | null;
+  region?: string | null;
+  audio_languages?: string[] | null;
+  subtitle_languages?: string[] | null;
+}): MissingMetaField[] {
+  const missing: MissingMetaField[] = [];
+  if (blankText(row.label)) missing.push("label");
+  if (blankText(row.region)) missing.push("region");
+  if (blankLanguages(row.audio_languages)) missing.push("audio_languages");
+  if (blankLanguages(row.subtitle_languages)) missing.push("subtitle_languages");
+  return missing;
+}
+
+/** PostgREST `or` filter: a row is incomplete when any required release field
+ * is null or empty. Text uses `is.null` and `eq.` (empty string). Language
+ * arrays use `is.null` and `eq.{}`. Saves already store blanks as null, so
+ * this matches `missingReleaseMetaFields` for rows the catalogue writes. */
+export function missingReleaseMetaFilter(): string {
+  return [
+    "label.is.null",
+    "label.eq.",
+    "region.is.null",
+    "region.eq.",
+    "audio_languages.is.null",
+    "audio_languages.eq.{}",
+    "subtitle_languages.is.null",
+    "subtitle_languages.eq.{}",
+  ].join(",");
+}
+
+/** The missing-metadata query touches columns from barcode_release_meta.sql.
+ * A missing column is the "migration not applied" state, not a crash.
+ * Any other error is thrown. */
+export function catalogMetaFallback(error: { code?: string } | null | undefined): "ok" | "unavailable" | "throw" {
+  if (!error) return "ok";
+  return isMissingError(error) ? "unavailable" : "throw";
 }
 
 export function hasReleaseMeta(input: object): boolean {

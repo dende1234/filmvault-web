@@ -28,6 +28,16 @@ test("the film-list admin pages ask signed-out visitors to log in", async ({ pag
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("the missing-metadata filter still sends signed-out visitors to login", async ({ page }) => {
+  const res = await page.goto("/admin/manage-films?meta=missing");
+  expect(res?.status(), "missing-metadata filter").toBeLessThan(400);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByLabel(/e-?mail/i)).toBeVisible();
+  const edit = await page.goto("/admin/manage-films/00000000-0000-4000-8000-000000000001?meta=missing");
+  expect(edit?.status(), "edit page with the filter").toBeLessThan(400);
+  await expect(page).toHaveURL(/\/login/);
+});
+
 
 test("sample collection can be filtered and demonstrates shopping without an account", async ({ page }) => {
   await page.goto("/voorbeeld");
