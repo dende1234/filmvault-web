@@ -107,6 +107,8 @@ export const en: Record<keyof typeof nl, string> = {
   login_error_fallback: "Login failed. Check your details and try again.",
 
   register_title: "Create account",
+  register_meta_title: "Create a free account",
+  register_meta_description: "Create a free Filmory account and keep track of your DVDs, Blu-rays and 4K UHDs.",
   newsletter_label: "Newsletter",
   newsletter_opt_in_label: "Yes, occasionally send me news about releases and new features. You can unsubscribe at any time.",
   newsletter_opt_in_on: "You'll receive the newsletter",

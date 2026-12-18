@@ -46,6 +46,10 @@ test("a catalogue release stays public and points signed-out visitors at login",
   expect(direct?.status(), "release page").toBeLessThan(500);
   await expect(page).not.toHaveURL(/\/login/);
   const signIn = page.getByRole("link", { name: /Inloggen om aan te vullen|Sign in to suggest/i });
+  const add = page.getByRole("link", { name: /Toevoegen aan mijn collectie|Add to my collection/ });
+  if (await add.count()) {
+    await expect(add.first()).toHaveAttribute("href", /\/register\?ref=uitgave&next=%2Fuitgave%2F/);
+  }
   if (await signIn.count()) {
     await expect(signIn).toHaveAttribute("href", /\/login\?next=%2Fuitgave%2F/);
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -64,6 +68,18 @@ test("login keeps a release page as the return path", async ({ page }) => {
   await page.goto("/login?next=%2Fuitgave%2F8712345678901");
   await expect(page.getByLabel(/e-?mail/i)).toBeVisible();
   await expect(page).toHaveURL(/\/login\?next=/);
+  await expect(page.getByRole("link", { name: /Registreer|Register/ })).toHaveAttribute("href", /\/register\?next=%2Fuitgave%2F8712345678901/);
+});
+
+test("register names itself and keeps the return path", async ({ page }) => {
+  await page.goto("/register?ref=uitgave&next=%2Fuitgave%2F8712345678901");
+  await expect(page).toHaveTitle(/Gratis account aanmaken|Create a free account/);
+  await expect(page.getByRole("heading", { name: /Account aanmaken|Create account/ })).toBeVisible();
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/register$/);
+  await expect(page.getByRole("link", { name: /Log in|Inloggen/ })).toHaveAttribute(
+    "href",
+    /\/login\?ref=uitgave&next=%2Fuitgave%2F8712345678901/,
+  );
 });
 
 test("title overview pages stay public", async ({ page }) => {
@@ -76,6 +92,10 @@ test("title overview pages stay public", async ({ page }) => {
     const response = await page.goto(path);
     expect(response?.status(), path).toBeLessThan(500);
     await expect(page).not.toHaveURL(/\/login/);
+    const add = page.getByRole("link", { name: /Toevoegen aan mijn collectie|Add to my collection/ });
+    if (await add.count()) {
+      await expect(add.first()).toHaveAttribute("href", /\/register\?ref=titel&next=%2Ftitel%2F/);
+    }
   }
 });
 

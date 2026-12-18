@@ -111,3 +111,21 @@ of failing.
   adopts this endpoint. Do not use a device identifier or place it in a URL.
 - Old `get_public_wishlist` clients remain compatible and read-only. Delete
   a wish and its reservation is removed by the foreign-key cascade.
+
+## Profile created with the account
+
+- Apply `auto_create_profile.sql`. It adds `ensure_profile_for_user(uuid)` and
+  an `after insert` trigger `on_auth_user_created` on `auth.users`.
+- The trigger inserts `public.profiles` with `id`, `email`, an empty `name`,
+  `language` when signup metadata is `nl` or `en`, and newsletter consent when
+  metadata says so. `on conflict (id) do nothing` leaves an existing row,
+  including a name the member already chose.
+- `name` and `email` are `NOT NULL` without defaults. `name` stays `''` so the
+  member still chooses a display name. Do not invent a username from the email.
+- The trigger swallows its own errors. An `auth.users` insert must succeed
+  even when the profile insert cannot. The web app still creates the row on
+  the next sign-in (`getOrCreateProfile`).
+- The same file backfills auth users who have no profile. Android can keep
+  inserting the profile itself; the conflict clause makes that safe.
+- `is_admin` is left to its default. `protect_profile_admin_flag` allows the
+  trigger insert because `auth.uid()` is null there.

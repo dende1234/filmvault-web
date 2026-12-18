@@ -72,6 +72,7 @@ export const MIGRATIONS: Migration[] = [
   { file: "add_barcode_later.sql", probe: { kind: "rpc", fn: "add_barcode_to_copy", args: { p_item_group_id: "00000000-0000-0000-0000-000000000000", p_barcode: "" } } },
   { file: "barcode_release_meta.sql", probe: { kind: "column", table: "barcodes", column: "label" } },
   { file: "barcode_metadata_suggestions.sql", probe: { kind: "table", table: "barcode_metadata_suggestions" } },
+  { file: "auto_create_profile.sql", probe: null, note: "trigger" },
 ];
 
 /** PostgREST/Postgres codes for "this table, column or function doesn't exist". */
