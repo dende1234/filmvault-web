@@ -137,6 +137,18 @@ export const HELP_ENTRIES: HelpEntry[] = [
     keywords: { nl: ["steelbook", "editie", "speciale editie", "limited", "formaat", "4k"], en: ["steelbook", "edition", "special edition", "limited", "format"] },
   },
   {
+    id: "title-releases",
+    category: "copy",
+    possible: true,
+    q: { nl: "Waar zie ik alle fysieke uitgaven van één film?", en: "Where can I see every physical release of one film?" },
+    a: {
+      nl: "In de openbare [catalogus](/catalogus) staat elke bekende barcode, met een link naar de titelpagina. Daar staan formaat, editie, cut, label, regio, talen en seizoenen naast elkaar. Die pagina kun je zonder account lezen.",
+      en: "The public [catalogue](/catalogus) lists every known barcode and links to the title page. Format, edition, cut, label, region, languages and seasons sit side by side there. You can read that page without an account.",
+    },
+    keywords: { nl: ["titelpagina", "catalogus", "fysieke uitgaven", "alle barcodes"], en: ["title page", "public catalogue", "physical releases", "all barcodes"] },
+    pages: ["/catalogus", "/uitgave", "/titel"],
+  },
+  {
     id: "combo-format",
     category: "copy",
     possible: true,

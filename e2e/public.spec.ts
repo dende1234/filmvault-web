@@ -66,6 +66,35 @@ test("login keeps a release page as the return path", async ({ page }) => {
   await expect(page).toHaveURL(/\/login\?next=/);
 });
 
+test("title overview pages stay public", async ({ page }) => {
+  for (const path of ["/titel/film/0", "/titel/movie/550", "/titel/serie/-5", "/titel/film/abc"]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(404);
+    await expect(page).not.toHaveURL(/\/login/);
+  }
+  for (const path of ["/titel/film/603", "/titel/serie/1399"]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBeLessThan(500);
+    await expect(page).not.toHaveURL(/\/login/);
+  }
+});
+
+test("robots lets search engines read title pages", async ({ request }) => {
+  const response = await request.get("/robots.txt");
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("/titel");
+  expect(body).toContain("/catalogus");
+  expect(body).toContain("/uitgave");
+});
+
+test("the sitemap stays available", async ({ request }) => {
+  const response = await request.get("/sitemap.xml");
+  expect(response.status()).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("/catalogus");
+});
+
 test("the film-list admin pages ask signed-out visitors to log in", async ({ page }) => {
   await page.goto("/admin/manage-films");
   await expect(page).toHaveURL(/\/login/);
