@@ -11,6 +11,7 @@ import { findByImdbId, getTitleDetail, getTvDetail, searchMovies, searchTv } fro
 import { parseTitleId } from "@/lib/titles";
 import { normalizeBarcode } from "@/lib/barcode";
 import { detailsColumns, type CopyDetailsInput } from "@/lib/copy-details";
+import { collectionItemExtras } from "@/lib/import-extras";
 import { purchaseColumns, type PurchaseInput } from "@/lib/purchase";
 import { addBarcodesToCollections, addKnownBoxToCollections, addNewBoxAsPending } from "@/actions/barcodes";
 import { addViewing, setFilmRating } from "@/actions/watched";
@@ -165,6 +166,12 @@ export type ImportItem =
       purchase?: PurchaseInput | null;
       /** Shelf location: only stored on a copy that goes straight in. */
       location?: string | null;
+      /** Note, loan and condition: only the member's own collection_items row. */
+      note?: string | null;
+      loanedTo?: string | null;
+      condition?: string | null;
+      /** True when the file had a watched column (or a Letterboxd diary). */
+      watchedExplicit?: boolean;
       /** A Letterboxd watchlist row: goes to the wishlist, not a collection. */
       toWishlist?: boolean;
       toWatchedOnly?: boolean;
@@ -247,7 +254,9 @@ export async function importBatch(collectionId: string | null, items: ImportItem
           item.film.tmdbId, item.film.title, item.film.poster, target,
         );
         const status: ImportStatus = unchanged.has(cid) ? "already" : "added";
-        for (const cols of [detailsColumns(item.details), purchaseColumns(item.purchase), item.location ? { shelf_location: item.location.slice(0, 80) } : {}]) {
+        // Own copy only. The shared barcodes catalogue is not updated here,
+        // and generated columns such as media_kind are never sent.
+        for (const cols of [detailsColumns(item.details), purchaseColumns(item.purchase), item.location ? { shelf_location: item.location.slice(0, 80) } : {}, collectionItemExtras(item)]) {
           if (Object.keys(cols).length === 0) continue;
           const { error } = await supabase.from("collection_items").update(cols)
             .eq("collection_id", cid).eq("barcode", barcode)
