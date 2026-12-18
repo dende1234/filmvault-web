@@ -20,7 +20,7 @@ test.describe("signed-in member", () => {
     await page.keyboard.press("/");
     await expect(page.getByRole("combobox")).toBeVisible();
     await page.keyboard.press("Escape");
-    for (const path of ["/collections", "/scannen", "/wishlist", "/statistieken", "/releases", "/meldingen", "/profile"]) {
+    for (const path of ["/collections", "/vanavond", "/scannen", "/wishlist", "/statistieken", "/releases", "/meldingen", "/profile"]) {
       const res = await page.goto(path);
       expect(res?.status(), path).toBeLessThan(400);
       await expect(page.locator("h1").first()).toBeVisible();

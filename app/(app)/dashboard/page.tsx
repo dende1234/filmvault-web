@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Eye, EyeOff, Film, LibraryBig, Play } from "lucide-react";
+import { Clapperboard, Eye, EyeOff, Film, LibraryBig, Play } from "lucide-react";
 import { getUserCollections, getDashboardData } from "@/actions/collections";
 import { getOrCreateProfile } from "@/actions/profile";
 import { createLoanReminders } from "@/actions/notifications";
@@ -99,6 +99,12 @@ export default async function DashboardPage() {
                   </Link>
                 </Button>
                 <SurpriseMeButton unwatchedItems={stats.surprise} />
+                <Button variant="outline" asChild>
+                  <Link href="/vanavond">
+                    <Clapperboard />
+                    {dict.nav_tonight}
+                  </Link>
+                </Button>
               </div>
             </div>
           </div>

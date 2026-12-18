@@ -21,6 +21,11 @@ test("signed-out visitors are sent to the login page", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("the tonight picker asks signed-out visitors to log in", async ({ page }) => {
+  await page.goto("/vanavond");
+  await expect(page).toHaveURL(/\/login/);
+});
+
 test("the film-list admin pages ask signed-out visitors to log in", async ({ page }) => {
   await page.goto("/admin/manage-films");
   await expect(page).toHaveURL(/\/login/);

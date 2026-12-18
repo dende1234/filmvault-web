@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, FileUp, Layers, LibraryBig, MoreHorizontal, Plus, Printer } from "lucide-react";
+import { Clapperboard, Download, FileUp, Layers, LibraryBig, MoreHorizontal, Plus, Printer } from "lucide-react";
 import Link from "next/link";
 import { useT } from "@/lib/i18n/locale-provider";
 import { createCollection } from "@/actions/collections";
@@ -94,6 +94,12 @@ export function CollectionsList({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem asChild>
+                  <Link href="/vanavond">
+                    <Clapperboard />
+                    {t("tonight_title")}
+                  </Link>
+                </DropdownMenuItem>
                 <DropdownMenuItem asChild>
                   <Link href="/reeksen">
                     <Layers />
