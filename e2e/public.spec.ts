@@ -21,6 +21,15 @@ test("signed-out visitors are sent to the login page", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("collection import, the insurance report and the CSV export ask you to log in", async ({ page }) => {
+  await page.goto("/collections/import");
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto("/collections/print");
+  await expect(page).toHaveURL(/\/login/);
+  await page.goto("/api/export");
+  await expect(page).toHaveURL(/\/login/);
+});
+
 test("a release page stays public when the barcode is unknown", async ({ page }) => {
   const response = await page.goto("/uitgave/ab");
   expect(response?.status()).toBe(404);

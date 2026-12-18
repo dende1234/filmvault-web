@@ -10,7 +10,7 @@ import { normalizeBarcode } from "@/lib/barcode";
 // like "Subtitle languages" isn't taken as audio.
 export const IMPORT_FIELDS = [
   "title", "kind", "seasons", "year", "barcode", "format", "edition", "cut", "label", "region", "subtitles", "audio",
-  "watched", "rating", "purchaseDate", "watchedOn", "box", "price", "shop", "location", "tmdbId", "imdbId",
+  "watched", "rating", "purchaseDate", "watchedOn", "box", "price", "shop", "location", "condition", "notes", "loanedTo", "tmdbId", "imdbId",
 ] as const;
 export type ImportField = (typeof IMPORT_FIELDS)[number];
 export type ColumnMapping = Partial<Record<ImportField, number>>;
@@ -18,8 +18,8 @@ export type ColumnMapping = Partial<Record<ImportField, number>>;
 const HEADER_SYNONYMS: Record<ImportField, string[]> = {
   title: ["titel", "title", "film", "filmtitel", "movie", "movie title", "naam", "name"],
   year: ["jaar", "year", "release year", "releasejaar", "uitgavejaar", "release date", "releasedatum"],
-  barcode: ["barcode", "ean", "upc", "ean/upc", "upc/ean", "ean code", "gtin"],
-  format: ["formaat", "format", "type", "media", "medium", "media type", "drager", "disc", "schijf"],
+  barcode: ["barcode", "ean", "upc", "ean/upc", "upc/ean", "ean code", "ean13", "ean 13", "gtin"],
+  format: ["formaat", "format", "type", "media", "medium", "media type", "mediatype", "drager", "disc", "schijf", "disc type", "video format"],
   edition: ["editie", "edition", "uitgave", "versie", "version", "release", "verpakking", "packaging"],
   watched: ["bekeken", "gezien", "watched", "seen", "gekeken", "status"],
   rating: ["rating", "beoordeling", "cijfer", "score", "my rating", "mijn rating", "sterren", "stars"],
@@ -28,7 +28,7 @@ const HEADER_SYNONYMS: Record<ImportField, string[]> = {
   kind: ["soort", "film of serie", "film/serie", "kind", "categorie", "category", "content type", "titeltype", "title type"],
   seasons: ["seizoenen", "seizoen", "seasons", "season", "seizoen(en)", "volumes"],
   cut: ["cut", "filmversie", "fassung", "schnittfassung", "film cut", "versie film"],
-  label: ["label", "uitgever", "publisher", "distributor", "distributeur", "verlag", "boutique label"],
+  label: ["label", "uitgever", "publisher", "distributor", "distributeur", "verlag", "boutique label", "studio"],
   // Not "code": that would match "barcode".
   region: ["regio", "region", "regiocode", "region code", "regio code", "regionalcode", "ländercode", "zone"],
   subtitles: ["ondertitels", "ondertiteling", "subtitles", "subtitle", "subs", "untertitel", "sous titres"],
@@ -36,6 +36,9 @@ const HEADER_SYNONYMS: Record<ImportField, string[]> = {
   purchaseDate: ["aankoopdatum", "gekocht op", "koopdatum", "purchase date", "date purchased", "bought on", "kaufdatum"],
   shop: ["winkel", "gekocht bij", "aankoopplaats", "shop", "store", "purchased at", "bought at", "retailer", "händler", "laden"],
   location: ["plek", "locatie", "plaats", "kast", "plank", "location", "shelf", "storage location", "standort", "regal"],
+  condition: ["conditie", "condition", "staat", "item condition", "disc condition", "zustand"],
+  notes: ["notitie", "notities", "note", "notes", "opmerking", "opmerkingen", "personal note", "aantekening", "comment", "comments", "bemerkung", "anmerkung"],
+  loanedTo: ["uitgeleend aan", "uitgeleend", "geleend aan", "loaned to", "loaned", "lent to", "borrowed by", "on loan to", "ausgeliehen an", "verliehen an"],
   audio: ["audio", "audiotalen", "audio languages", "audio language", "talen", "taal", "languages", "language", "sprache", "sprachen", "tonspur"],
   // Exact names only (see EXACT_ONLY): "contains" would take "IMDb rating".
   tmdbId: ["tmdb", "tmdb id", "tmdbid", "tmdb nummer", "tmdb number", "themoviedb id", "tmdb url", "tmdb link"],
@@ -216,6 +219,16 @@ export function normalizeKind(value: string): "movie" | "tv" | null {
   if (!v) return null;
   if (/serie|series|\btv\b|show|miniserie/.test(v)) return "tv";
   if (/film|movie|speelfilm/.test(v)) return "movie";
+  return null;
+}
+
+/** "Nieuw", "New", "Gebruikt", "Used", "Beschadigd", "Damaged" → the collection enum. */
+export function normalizeCondition(value: string): "Nieuw" | "Gebruikt" | "Beschadigd" | null {
+  const v = value.trim().toLowerCase();
+  if (!v) return null;
+  if (["nieuw", "new", "mint", "sealed", "factory sealed", "ongeopend"].includes(v)) return "Nieuw";
+  if (["gebruikt", "used", "good", "played", "tweedehands", "second hand", "pre-owned", "preowned"].includes(v)) return "Gebruikt";
+  if (["beschadigd", "damaged", "poor", "defect", "broken"].includes(v)) return "Beschadigd";
   return null;
 }
 

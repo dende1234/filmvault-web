@@ -271,8 +271,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
     possible: true,
     q: { nl: "Kan ik een lijst van mijn collectie printen, bijvoorbeeld voor de verzekering?", en: "Can I print a list of my collection, e.g. for insurance?" },
     a: {
-      nl: "Ja. Bij [Collecties](/collections) kies je **Meer → Alles printen / PDF**, of in een collectie **Meer → Printen / PDF**. Kies in het printvenster 'Opslaan als PDF'. Je krijgt een overzicht met cover, formaat, editie, regio, barcode en conditie.",
-      en: "Yes. In [Collections](/collections) choose **More → Print all / PDF**, or in a collection **More → Print / PDF**. Choose 'Save as PDF' in the print dialog. You get an overview with cover, format, edition, region, barcode and condition.",
+      nl: "Ja. Bij [Collecties](/collections) kies je **Meer → Alles printen / PDF**, in een collectie **Meer → Printen / PDF**, of op je [profiel](/profile) **Verzekeringsrapport (PDF)**. Kies in het printvenster 'Opslaan als PDF'. Je krijgt een overzicht met aantallen per formaat, de totale aankoopwaarde, cover, formaat, editie, regio, barcode, conditie en prijs.",
+      en: "Yes. In [Collections](/collections) choose **More → Print all / PDF**, in a collection **More → Print / PDF**, or on your [profile](/profile) **Insurance report (PDF)**. Choose 'Save as PDF' in the print dialog. You get an overview with counts per format, the total purchase value, cover, format, edition, region, barcode, condition and price.",
     },
     keywords: { nl: ["printen", "pdf", "verzekering", "inboedel", "afdrukken", "inbraak", "papier"], en: ["print", "pdf", "insurance", "home insurance", "burglary", "paper"] },
     pages: ["/collections"],
@@ -284,10 +284,10 @@ export const HELP_ENTRIES: HelpEntry[] = [
     possible: true,
     q: { nl: "Kan ik mijn spreadsheet of lijst importeren?", en: "Can I import my spreadsheet or list?" },
     a: {
-      nl: "Ja, via [Importeren](/collections/import). Upload een CSV (uit Excel, Google Sheets, CLZ…) of een XML-export uit My Movies, CLZ Movies of DVD Profiler, of de export van Movie Collection. Kolommen worden automatisch herkend, ook zonder kopregel, en een IMDb- of TMDB-nummer koppelt de film exact; je controleert alles voordat het wordt toegevoegd. Download het voorbeeldbestand om te zien welke kolommen kunnen.",
-      en: "Yes, via [Import](/collections/import). Upload a CSV (from Excel, Google Sheets, CLZ…) or an XML export from My Movies, CLZ Movies or DVD Profiler, or the Movie Collection export. Columns are recognised automatically, also without a header row, and an IMDb or TMDB number matches the film exactly; you check everything before it's added. Download the example file to see which columns work.",
+      nl: "Ja, via [Importeren](/collections/import). Upload een CSV (uit Excel, Google Sheets, CLZ, Blu-ray.com, of de export van Filmory zelf) of een XML-export uit My Movies, CLZ Movies of DVD Profiler, of de export van Movie Collection. Kolommen worden automatisch herkend, ook zonder kopregel, en een IMDb- of TMDB-nummer koppelt de film exact. Wat al in je collectie staat (zelfde barcode of dezelfde uitgave) wordt apart getoond en niet zomaar dubbel toegevoegd. Je controleert alles voordat het wordt opgeslagen.",
+      en: "Yes, via [Import](/collections/import). Upload a CSV (from Excel, Google Sheets, CLZ, Blu-ray.com, or Filmory's own export) or an XML export from My Movies, CLZ Movies or DVD Profiler, or the Movie Collection export. Columns are recognised automatically, also without a header row, and an IMDb or TMDB number matches the film exactly. Rows already in your collection (same barcode or the same release) are shown separately and are not added again unless you tick them. You check everything before it is saved.",
     },
-    keywords: { nl: ["importeren", "spreadsheet", "excel", "csv", "lijst inlezen", "overzetten", "xml", "my movies", "dvd profiler", "clz", "movie collection", "imdb"], en: ["import", "spreadsheet", "excel", "csv", "transfer", "xml", "my movies", "dvd profiler", "clz", "movie collection", "imdb"] },
+    keywords: { nl: ["importeren", "spreadsheet", "excel", "csv", "lijst inlezen", "overzetten", "xml", "my movies", "dvd profiler", "clz", "movie collection", "imdb", "blu-ray.com", "dubbel"], en: ["import", "spreadsheet", "excel", "csv", "transfer", "xml", "my movies", "dvd profiler", "clz", "movie collection", "imdb", "blu-ray.com", "duplicate"] },
     pages: ["/collections/import", "/collections"],
   },
   {
@@ -308,8 +308,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
     possible: true,
     q: { nl: "Welke kolommen kan mijn importbestand hebben?", en: "Which columns can my import file have?" },
     a: {
-      nl: "Titel is genoeg. Daarnaast worden herkend: soort, seizoenen, jaar, barcode, formaat, editie, cut, label, regio, audio, ondertitels, bekeken, rating, datum bekeken en box. Een box in één cel ('Box • Film 1 • Film 2') wordt ook begrepen.",
-      en: "Title is enough. Also recognised: kind, seasons, year, barcode, format, edition, cut, label, region, audio, subtitles, watched, rating, watched date and box. A box in one cell ('Box • Film 1 • Film 2') works too.",
+      nl: "Titel is genoeg. Daarnaast worden herkend: soort, seizoenen, jaar, barcode, formaat, editie, cut, label, regio, audio, ondertitels, bekeken, rating, datum bekeken, box, aankoopprijs, winkel, conditie, notitie en uitgeleend aan. Een box in één cel ('Box • Film 1 • Film 2') wordt ook begrepen.",
+      en: "Title is enough. Also recognised: kind, seasons, year, barcode, format, edition, cut, label, region, audio, subtitles, watched, rating, watched date, box, purchase price, shop, condition, note and loaned to. A box in one cell ('Box • Film 1 • Film 2') works too.",
     },
     keywords: { nl: ["kolommen", "csv kolommen", "importbestand", "voorbeeldbestand", "welke velden"], en: ["columns", "csv columns", "import file", "example file", "which fields"] },
     pages: ["/collections/import"],
@@ -320,8 +320,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
     possible: true,
     q: { nl: "Kan ik mijn collectie exporteren of een back-up maken?", en: "Can I export my collection or make a backup?" },
     a: {
-      nl: "Ja. Bij [Collecties](/collections) klik je op **Alles exporteren**, of in een collectie op **Meer → Exporteren**. Je krijgt een CSV in hetzelfde formaat als de import, dus je kunt hem later weer inlezen. Liever op papier of als PDF? Kies **Printen / PDF**.",
-      en: "Yes. In [Collections](/collections) click **Export all**, or in a collection **More → Export**. You get a CSV in the same format as the import, so you can read it back in later. Prefer paper or PDF? Choose **Print / PDF**.",
+      nl: "Ja. Bij [Collecties](/collections) klik je op **Alles exporteren**, in een collectie op **Meer → Exporteren**, of op je [profiel](/profile) op **CSV-export**. Je krijgt een CSV (titel, jaar, soort, barcode, formaat, editie, seizoenen, aankoop, conditie, bekeken, uitgeleend en notities) die je later weer kunt importeren. Liever op papier of als PDF voor je verzekering? Kies **Printen / PDF**.",
+      en: "Yes. In [Collections](/collections) click **Export all**, in a collection **More → Export**, or on your [profile](/profile) **CSV export**. You get a CSV (title, year, kind, barcode, format, edition, seasons, purchase, condition, watched, loaned to and notes) that you can import again later. Prefer paper or a PDF for insurance? Choose **Print / PDF**.",
     },
     keywords: { nl: ["exporteren", "back-up", "backup", "downloaden", "data meenemen"], en: ["export", "backup", "download", "take my data"] },
     pages: ["/collections"],
