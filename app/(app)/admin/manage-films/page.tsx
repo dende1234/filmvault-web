@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { listBarcodeCatalog } from "@/actions/admin-barcodes";
 import { getEdities, getMediaTypes } from "@/actions/media-types";
 import { AdminManageFilmsClient } from "@/components/admin/admin-manage-films-client";
@@ -8,11 +8,18 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { catalogEditHref, catalogHasFilters, catalogListHref, parseCatalogQuery } from "@/lib/admin/barcode-catalog";
+import { catalogEditHref, catalogHasFilters, catalogListHref, parseCatalogQuery, releasePageHref, type MissingMetaField } from "@/lib/admin/barcode-catalog";
 import { editionLabel } from "@/lib/edition-label";
 import { getDictionary, format } from "@/lib/i18n/dictionary";
 import { getLocale } from "@/lib/preferences";
 import { seasonsShort } from "@/lib/seasons";
+
+const MISSING_BADGE = {
+  label: "admin_manage_films_missing_label",
+  region: "admin_manage_films_missing_region",
+  audio_languages: "admin_manage_films_missing_audio",
+  subtitle_languages: "admin_manage_films_missing_subs",
+} as const satisfies Record<MissingMetaField, string>;
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +29,7 @@ const filterControl =
 export default async function AdminManageFilmsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; type?: string; editie?: string; kind?: string; page?: string; toevoegen?: string }>;
+  searchParams: Promise<{ q?: string; type?: string; editie?: string; kind?: string; meta?: string; page?: string; toevoegen?: string }>;
 }) {
   const [sp, locale] = await Promise.all([searchParams, getLocale()]);
   const dict = getDictionary(locale);
@@ -48,6 +55,7 @@ export default async function AdminManageFilmsPage({
   const editionOptions = query.editie && !edities.includes(query.editie) ? [query.editie, ...edities] : edities;
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
   const filtered = catalogHasFilters(query);
+  const metaUnavailable = list.metaUnavailable;
   const pageHref = (page: number) => catalogListHref({ ...query, page });
 
   return (
@@ -101,30 +109,48 @@ export default async function AdminManageFilmsPage({
             </select>
           </label>
         </div>
+        <label className="flex items-start gap-2.5 rounded-lg border border-border bg-elevated/40 px-3 py-2 text-sm">
+          <input
+            type="checkbox"
+            name="meta"
+            value="missing"
+            defaultChecked={query.missingMeta}
+            className="mt-0.5 size-4 shrink-0 accent-primary"
+          />
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium">{dict.admin_manage_films_filter_missing_meta}</span>
+            <span className="text-xs font-normal text-muted-foreground">{dict.admin_manage_films_filter_missing_meta_hint}</span>
+          </span>
+        </label>
       </form>
 
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{format(filtered ? dict.admin_manage_films_found : dict.admin_manage_films_count, list.total)}</p>
+        {!metaUnavailable && (
+          <p className="text-sm text-muted-foreground">{format(filtered ? dict.admin_manage_films_found : dict.admin_manage_films_count, list.total)}</p>
+        )}
         {filtered && (
-          <Link href="/admin/manage-films" className="text-sm text-primary hover:underline">
+          <Link href="/admin/manage-films" className="ml-auto text-sm text-primary hover:underline">
             {dict.admin_manage_films_clear_filters}
           </Link>
         )}
       </div>
 
-      {list.items.length === 0 ? (
+      {metaUnavailable ? (
+        <div role="status" className="rounded-xl border border-warning/30 bg-warning/10 p-4">
+          <p className="font-medium text-warning">{dict.admin_manage_films_meta_not_ready_title}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{dict.admin_manage_films_meta_not_ready}</p>
+        </div>
+      ) : list.items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{dict.admin_manage_films_catalogue_empty}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {list.items.map((item) => {
             const name = item.title ?? dict.admin_manage_films_title_unknown;
             const seasons = item.tmdb_movie_id < 0 ? (seasonsShort(item.seasons)?.label ?? dict.series_seasons_unknown) : null;
+            const releaseHref = releasePageHref(item.barcode);
             return (
-              <li key={item.id}>
-                <Link
-                  href={catalogEditHref(item.id, query)}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:border-foreground/20"
-                >
+              <li key={item.id} className="overflow-hidden rounded-xl border border-border bg-card transition-colors hover:border-foreground/20">
+                <Link href={catalogEditHref(item.id, query)} className="flex items-center gap-3 p-3">
                   <span aria-hidden className="shrink-0">
                     <Poster path={item.poster} title={name} size="xs" className="w-12" />
                   </span>
@@ -140,9 +166,28 @@ export default async function AdminManageFilmsPage({
                       <Badge variant="secondary">{editionLabel(item.editie, locale)}</Badge>
                       {seasons && <Badge variant="outline">{seasons}</Badge>}
                       {item.is_box && <Badge variant="outline">{item.box_name || dict.admin_quality_box}</Badge>}
+                      {item.missingMeta?.map((field) => (
+                        <Badge key={field} variant="warning">
+                          {dict[MISSING_BADGE[field]]}
+                        </Badge>
+                      ))}
                     </span>
                   </span>
                 </Link>
+                {releaseHref && (
+                  <div className="border-t border-border px-3 py-2">
+                    <Link
+                      href={releaseHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={format(dict.admin_manage_films_view_release_for, item.barcode)}
+                      className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+                    >
+                      {dict.admin_manage_films_view_release}
+                      <ExternalLink className="size-3.5" aria-hidden />
+                    </Link>
+                  </div>
+                )}
               </li>
             );
           })}
