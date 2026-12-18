@@ -39,7 +39,7 @@ describe("public releases", () => {
     const columns = publicBarcodeSelect(true);
     expect(columns).toContain("label");
     expect(columns).toContain("subtitle_languages");
-    for (const banned of ["user_id", "personal_note", "loaned_to", "submitted_by", "email", "collection_id"]) {
+    for (const banned of ["user_id", "personal_note", "loaned_to", "submitted_by", "email", "collection_id", "media_kind"]) {
       expect(columns.split(", ")).not.toContain(banned);
     }
     expect(publicBarcodeSelect(false)).not.toContain("label");

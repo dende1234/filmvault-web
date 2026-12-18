@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listPublicReleases } from "@/actions/public-releases";
+import { countPublicReleasesByTitle, listPublicReleases } from "@/actions/public-releases";
 import { GuideShell } from "@/components/guide-shell";
 import { Poster } from "@/components/movie/poster";
+import { AllReleasesLink } from "@/components/title-releases";
 import { Badge } from "@/components/ui/badge";
 import { getDictionary, format, type Locale } from "@/lib/i18n/dictionary";
 import { editionLabel } from "@/lib/edition-label";
@@ -52,10 +53,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const requested = Number(pagina);
   const page = Number.isInteger(requested) && requested > 1 ? requested - 1 : 0;
   const { releases, hasMore } = await listPublicReleases(page);
-  const titles = await titlesFor(
-    Array.from(new Set(releases.flatMap((release) => release.films.map((film) => film.tmdbId)))),
-    locale,
-  );
+  const titleIds = Array.from(new Set(releases.flatMap((release) => release.films.map((film) => film.tmdbId))));
+  const [titles, counts] = await Promise.all([titlesFor(titleIds, locale), countPublicReleasesByTitle(titleIds)]);
   const itemList = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -87,7 +86,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         <ul className="mt-10 grid gap-4 sm:grid-cols-2">
           {releases.map((release) => (
             <li key={release.barcode}>
-              <CatalogCard release={release} titles={titles} locale={locale} />
+              <CatalogCard release={release} titles={titles} counts={counts} locale={locale} />
             </li>
           ))}
         </ul>
@@ -115,21 +114,39 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   );
 }
 
-function CatalogCard({ release, titles, locale }: { release: PublicRelease; titles: Map<number, ReleaseTitleInfo>; locale: Locale }) {
+function CatalogCard({
+  release,
+  titles,
+  counts,
+  locale,
+}: {
+  release: PublicRelease;
+  titles: Map<number, ReleaseTitleInfo>;
+  counts: Record<number, number>;
+  locale: Locale;
+}) {
   const dict = getDictionary(locale);
   const primary = titles.get(release.films[0]?.tmdbId);
   const name = release.isBox
     ? (release.boxName ?? release.films.map((film) => titles.get(film.tmdbId)?.name).filter(Boolean).join(" + "))
     : (primary?.name ?? release.barcode);
   const seasons = seasonsShort(release.films[0]?.seasons);
+  const seen = new Set<number>();
+  const films = release.films.filter((film) => {
+    if (seen.has(film.tmdbId)) return false;
+    seen.add(film.tmdbId);
+    return true;
+  });
   return (
-    <Link
-      href={releasePath(release.barcode)}
-      className="flex h-full gap-4 rounded-card border border-border/70 bg-card p-4 transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
+    <article className="flex h-full gap-4 rounded-card border border-border/70 bg-card p-4">
       <Poster path={primary?.posterPath ?? null} title={name} size="xs" className="w-14 shrink-0" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="font-medium leading-snug">{name}</p>
+        <Link
+          href={releasePath(release.barcode)}
+          className="rounded-sm font-medium leading-snug text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {name}
+        </Link>
         <p className="text-sm text-muted-foreground">
           {[release.type, release.editie !== "Normaal" ? editionLabel(release.editie, locale) : null, primary?.year, release.label]
             .filter(Boolean)
@@ -143,7 +160,18 @@ function CatalogCard({ release, titles, locale }: { release: PublicRelease; titl
           {release.isBox && <Badge variant="outline">{dict.uitgave_box}</Badge>}
           {seasons && <Badge variant="outline">{seasons.label}</Badge>}
         </div>
+        <div className="mt-2 flex flex-col gap-1">
+          {films.map((film) => (
+            <AllReleasesLink
+              key={film.tmdbId}
+              titleId={film.tmdbId}
+              name={titles.get(film.tmdbId)?.name ?? name}
+              count={counts[film.tmdbId]}
+              dict={dict}
+            />
+          ))}
+        </div>
       </div>
-    </Link>
+    </article>
   );
 }
