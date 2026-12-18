@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { getMyMetadataSuggestion } from "@/actions/metadata-suggestions";
 import { getPublicRelease } from "@/actions/public-releases";
 import { GuideShell } from "@/components/guide-shell";
+import { ReleaseSuggestForm } from "@/components/release-suggest-form";
 import { Poster } from "@/components/movie/poster";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +13,7 @@ import { getDictionary, format, type Dictionary } from "@/lib/i18n/dictionary";
 import { editionLabel } from "@/lib/edition-label";
 import { languageName } from "@/lib/copy-details";
 import { getLocale } from "@/lib/preferences";
+import { storedMeta } from "@/lib/metadata-suggestion";
 import { clipText, releaseJsonLd, releasePath, yearFromDate, type PublicRelease, type ReleaseTitleInfo } from "@/lib/public-release";
 import { isSeries, titleHref } from "@/lib/titles";
 import { seasonsShort } from "@/lib/seasons";
@@ -110,7 +113,15 @@ export default async function ReleasePage({ params }: Props) {
   } catch {
     signedIn = false;
   }
+  const pending = signedIn ? await getMyMetadataSuggestion(release.barcode) : null;
   const addHref = signedIn ? titleHref(release.films[0]?.tmdbId ?? 0) : `/register?ref=uitgave`;
+  const catalogueMeta = storedMeta({
+    cut: release.cut,
+    label: release.label,
+    region: release.region,
+    audio_languages: release.audio,
+    subtitle_languages: release.subtitles,
+  });
 
   return (
     <GuideShell>
@@ -179,6 +190,8 @@ export default async function ReleasePage({ params }: Props) {
             {dict.uitgave_seasons}: {seasonsShort(release.films[0].seasons)?.label}
           </p>
         )}
+
+        <ReleaseSuggestForm signedIn={signedIn} barcode={release.barcode} format={release.type} current={catalogueMeta} pending={pending} />
 
         <section className="flex flex-col gap-3 rounded-card border border-primary/30 bg-primary/5 p-6">
           <h2 className="font-display text-2xl font-semibold tracking-tight">{dict.uitgave_cta_title}</h2>

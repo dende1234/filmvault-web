@@ -35,8 +35,12 @@ export async function getPublicRelease(raw: string): Promise<PublicRelease | nul
   if (!isReleaseBarcode(barcode)) return null;
   const supabase = createPublicClient();
   if (!supabase) return null;
-  const rows = await queryBarcodes((columns) => supabase.from("barcodes").select(columns).eq("barcode", barcode).order("tmdb_movie_id"));
-  return toPublicRelease(rows);
+  try {
+    const rows = await queryBarcodes((columns) => supabase.from("barcodes").select(columns).eq("barcode", barcode).order("tmdb_movie_id"));
+    return toPublicRelease(rows);
+  } catch {
+    return null;
+  }
 }
 
 /** A page of releases, one card per EAN, in barcode order. */

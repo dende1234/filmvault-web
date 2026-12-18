@@ -147,6 +147,24 @@ export interface Barcode {
   box_name: string | null;
 }
 
+/** A member's suggestion for catalogue release metadata (barcode_metadata_suggestions.sql). */
+export interface BarcodeMetadataSuggestion {
+  id: string;
+  user_id: string;
+  barcode: string;
+  cut: string | null;
+  label: string | null;
+  region: string | null;
+  /** ISO 639-1 codes. */
+  audio_languages: string[] | null;
+  subtitle_languages: string[] | null;
+  note: string | null;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+}
+
 export type PendingBarcodeStatus = "pending" | "approved" | "rejected";
 
 export interface PendingBarcode {

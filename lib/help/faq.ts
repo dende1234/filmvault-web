@@ -66,6 +66,18 @@ export const HELP_ENTRIES: HelpEntry[] = [
     keywords: { nl: ["barcode niet gevonden", "onbekende barcode", "niet herkend", "goedkeuring"], en: ["barcode not found", "unknown barcode", "not recognised", "approval"] },
   },
   {
+    id: "release-metadata",
+    category: "add",
+    possible: true,
+    q: { nl: "Kan ik een fout in label, regio of talen van een uitgave melden?", en: "Can I report a wrong label, region or languages on a release?" },
+    a: {
+      nl: "Ja. Open de uitgavepagina vanuit de [catalogus](/catalogus) en kies **Vul aan of meld een fout**. Vul in wat ontbreekt of wat niet klopt, eventueel met een korte toelichting. Een beheerder controleert het voorstel voordat het op de uitgave komt.",
+      en: "Yes. Open the release page from the [catalogue](/catalogus) and choose **Suggest or report an error**. Fill in what's missing or wrong, with a short note if you want. An admin reviews the suggestion before it goes on the release.",
+    },
+    keywords: { nl: ["fout melden", "label fout", "regio fout", "ondertiteling klopt niet", "talen kloppen niet", "cut fout", "uitgave aanvullen", "uitgavepagina"], en: ["report error", "wrong label", "wrong region", "subtitles wrong", "languages wrong", "wrong cut", "suggest metadata", "release page"] },
+    pages: ["/catalogus", "/uitgave"],
+  },
+  {
     id: "approval-time",
     category: "add",
     possible: true,
