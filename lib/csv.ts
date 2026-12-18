@@ -66,3 +66,11 @@ export function toCsv(rows: (string | number | null | undefined)[][]): string {
     )
     .join("\r\n");
 }
+
+/** UTF-8 BOM. Excel on Windows uses it to keep characters such as é and ë. */
+export const UTF8_BOM = "\uFEFF";
+
+/** CSV file body: a BOM plus RFC 4180 text, so Excel opens Dutch text cleanly. */
+export function toCsvFile(rows: (string | number | null | undefined)[][]): string {
+  return UTF8_BOM + toCsv(rows);
+}

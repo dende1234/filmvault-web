@@ -3,11 +3,12 @@
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Bookmark, Check, Clock, Download, Eye, FileUp, Package, SearchX, Upload } from "lucide-react";
+import { AlertTriangle, Ban, Bookmark, Check, Clock, Download, Eye, FileUp, Package, SearchX, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/locale-provider";
 import { editionLabel } from "@/lib/edition-label";
-import { parseCsv, toCsv } from "@/lib/csv";
+import { FILMORY_CSV_HEADER } from "@/lib/collection-export";
+import { parseCsv, toCsvFile } from "@/lib/csv";
 import { looksLikeXml, xmlToTable } from "@/lib/xml-import";
 import { normalizeBarcode } from "@/lib/barcode";
 import { isSeries } from "@/lib/titles";
@@ -23,6 +24,7 @@ import {
   looksLikeHeader,
   normalizeImdbId,
   normalizeTmdbId,
+  normalizeCondition,
   normalizeDate,
   normalizeEdition,
   normalizeFormat,
@@ -51,6 +53,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { importDestination } from "@/lib/import-destination";
+import { findDuplicates, type OwnedCopyKey } from "@/lib/import-duplicates";
 import { cn } from "@/lib/utils";
 
 const MAX_ROWS = 1000;
@@ -60,7 +63,7 @@ const NONE = "none";
 const NEW_COLLECTION = "__new__";
 
 type Step = "file" | "columns" | "review" | "done";
-type RowStatus = "direct" | "pending" | "watched_only" | "wishlist" | "no_barcode" | "no_match";
+type RowStatus = "direct" | "pending" | "watched_only" | "wishlist" | "no_barcode" | "no_match" | "duplicate";
 
 type ParsedRow = {
   ref: string;
@@ -86,6 +89,11 @@ type ParsedRow = {
   purchase: PurchaseInput | null;
   /** Where it is on the shelf (only for a copy that goes straight in). */
   location: string | null;
+  notes: string | null;
+  loanedTo: string | null;
+  condition: "Nieuw" | "Gebruikt" | "Beschadigd" | null;
+  /** The file named a watched column, so "nee" is a real value. */
+  watchedExplicit: boolean;
   /** Letterboxd watchlist row: goes to the wishlist. */
   toWishlist: boolean;
   toWatchedOnly: boolean;
@@ -122,6 +130,23 @@ function rowStatus(row: ReviewRow): RowStatus {
   });
 }
 
+function identityOf(row: ReviewRow) {
+  return {
+    ref: row.ref,
+    barcode: normalizeBarcode(row.barcodeInput) || null,
+    tmdbId: row.film?.tmdbId ?? null,
+    title: row.film?.title || row.title,
+    year: row.film?.year ?? row.year,
+    type: row.type,
+    editie: row.editie,
+    physical: !row.toWishlist && !row.toWatchedOnly,
+  };
+}
+
+function includeFor(status: RowStatus): boolean {
+  return status !== "no_match" && status !== "no_barcode" && status !== "duplicate";
+}
+
 const STATUS_STYLE: Record<RowStatus, { variant: "success" | "warning" | "secondary" | "outline" | "destructive"; icon: typeof Check }> = {
   direct: { variant: "success", icon: Check },
   pending: { variant: "warning", icon: Clock },
@@ -129,9 +154,10 @@ const STATUS_STYLE: Record<RowStatus, { variant: "success" | "warning" | "second
   wishlist: { variant: "secondary", icon: Bookmark },
   no_barcode: { variant: "outline", icon: AlertTriangle },
   no_match: { variant: "destructive", icon: SearchX },
+  duplicate: { variant: "secondary", icon: Ban },
 };
 
-export function CollectionImport({ collections, mediaTypes, edities, ownedReady }: { collections: Collection[]; mediaTypes: string[]; edities: string[]; ownedReady: boolean }) {
+export function CollectionImport({ collections, mediaTypes, edities, ownedReady, owned }: { collections: Collection[]; mediaTypes: string[]; edities: string[]; ownedReady: boolean; owned: OwnedCopyKey[] }) {
   const { t, locale } = useT();
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -184,15 +210,16 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
   }
 
   function downloadTemplate() {
-    const csv = toCsv([
-      ["Titel", "Soort", "Seizoenen", "Jaar", "Barcode", "Formaat", "Editie", "Cut", "Label", "Regio", "Audio", "Ondertitels", "Bekeken", "Rating", "Datum bekeken", "Box"],
-      ["Dune: Part Two", "Film", "", "2024", "5051888270935", "4K UHD", "Steelbook", "", "", "Regiovrij", "Engels, Duits", "Nederlands", "ja", "4.5", "2024-03-02", ""],
-      ["The Lord of the Rings: The Fellowship of the Ring", "Film", "", "2001", "8717418556432", "Blu-ray", "", "Extended", "", "B", "", "", "ja", "5", "", "The Lord of the Rings Trilogy"],
-      ["The Lord of the Rings: The Two Towers", "Film", "", "2002", "8717418556432", "Blu-ray", "", "Extended", "", "B", "", "", "nee", "", "", "The Lord of the Rings Trilogy"],
-      ["Drive", "Film", "", "2011", "5060105721625", "4K UHD", "Limited Edition", "", "Second Sight", "", "Engels", "Engels", "ja", "4", "", ""],
-      ["Game of Thrones", "Serie", "1-3", "2011", "5051888250005", "Blu-ray", "", "", "", "B", "", "", "ja", "4", "", ""],
+    const row = (values: Partial<Record<(typeof FILMORY_CSV_HEADER)[number], string>>) => FILMORY_CSV_HEADER.map((header) => values[header] ?? "");
+    const csv = toCsvFile([
+      [...FILMORY_CSV_HEADER],
+      row({ Titel: "Dune: Part Two", Jaar: "2024", Soort: "Film", Barcode: "5051888270935", Formaat: "4K UHD", Editie: "Steelbook", Regio: "Regiovrij", Audio: "Engels, Duits", Ondertitels: "Nederlands", Bekeken: "ja", Rating: "4.5", Conditie: "Nieuw", Aankoopprijs: "24,99", Aankoopdatum: "2024-03-02", Winkel: "Bol.com", Notitie: "Slipcover" }),
+      row({ Titel: "The Lord of the Rings: The Fellowship of the Ring", Jaar: "2001", Soort: "Film", Barcode: "8717418556432", Formaat: "Blu-ray", Cut: "Extended", Regio: "B", Bekeken: "ja", Rating: "5", Box: "The Lord of the Rings Trilogy" }),
+      row({ Titel: "The Lord of the Rings: The Two Towers", Jaar: "2002", Soort: "Film", Barcode: "8717418556432", Formaat: "Blu-ray", Cut: "Extended", Regio: "B", Bekeken: "nee", Box: "The Lord of the Rings Trilogy" }),
+      row({ Titel: "Amélie", Jaar: "2001", Soort: "Film", Barcode: "8712626050162", Formaat: "Blu-ray", Bekeken: "nee", Conditie: "Gebruikt", "Uitgeleend aan": "Sanne" }),
+      row({ Titel: "Game of Thrones", Jaar: "2011", Soort: "Serie", Seizoenen: "1-3", Barcode: "5051888250005", Formaat: "Blu-ray", Regio: "B", Bekeken: "ja", Rating: "4" }),
     ]);
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = "filmory-import-voorbeeld.csv";
@@ -233,6 +260,7 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
         // Letterboxd watched/diary/ratings exports have no "watched" column: every row is a film you saw.
         watched:
           letterboxd === "watched" || (letterboxd === null && (normalizeWatched(cell(r, "watched")) || !!normalizeDate(cell(r, "watchedOn")))),
+        watchedExplicit: letterboxd === "watched" || cell(r, "watched").trim() !== "",
         rating: letterboxd === "watchlist" ? null : normalizeRating(cell(r, "rating"), scale),
         watchedOn: normalizeDate(cell(r, "watchedOn")),
         kind:
@@ -253,6 +281,9 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
           shop: cell(r, "shop").trim().slice(0, 80) || null,
         },
         location: cell(r, "location").trim().slice(0, 80) || null,
+        notes: cell(r, "notes").trim().slice(0, 2000) || null,
+        loanedTo: cell(r, "loanedTo").trim().slice(0, 120) || null,
+        condition: normalizeCondition(cell(r, "condition")),
         toWishlist: letterboxd === "watchlist",
         toWatchedOnly: letterboxd === "watched",
       };
@@ -282,23 +313,26 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
       return;
     }
     setProgress(null);
+    const draft: ReviewRow[] = parsed.map((p, i) => {
+      const match = matches[i];
+      const known = match.known;
+      const film = known ? known.films[0] : (match.candidates[0] ?? null);
+      return {
+        ...p,
+        match,
+        film,
+        options: known ? known.films : match.candidates,
+        barcodeInput: p.barcode ?? "",
+        type: known?.type ?? normalizeFormat(p.format, mediaTypes) ?? defaultType,
+        editie: known?.editie ?? normalizeEdition(p.edition, edities) ?? defaultEditie,
+        include: true,
+      };
+    });
+    const duplicates = findDuplicates(draft.map(identityOf), owned);
     setRows(
-      parsed.map((p, i) => {
-        const match = matches[i];
-        const known = match.known;
-        const film = known ? known.films[0] : (match.candidates[0] ?? null);
-        const row: ReviewRow = {
-          ...p,
-          match,
-          film,
-          options: known ? known.films : match.candidates,
-          barcodeInput: p.barcode ?? "",
-          type: known?.type ?? normalizeFormat(p.format, mediaTypes) ?? defaultType,
-          editie: known?.editie ?? normalizeEdition(p.edition, edities) ?? defaultEditie,
-          include: true,
-        };
-        const status = rowStatus(row);
-        return { ...row, include: status !== "no_match" && status !== "no_barcode" };
+      draft.map((row) => {
+        const status: RowStatus = duplicates.has(row.ref) ? "duplicate" : rowStatus(row);
+        return { ...row, include: includeFor(status) };
       }),
     );
     setPage(0);
@@ -306,6 +340,7 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
 
   // ---------- Step 3: review ----------
   const groups: Group[] = useMemo(() => {
+    const duplicates = findDuplicates(rows.map(identityOf), owned);
     const byCode = new Map<string, ReviewRow[]>();
     for (const r of rows) {
       const code = normalizeBarcode(r.barcodeInput);
@@ -324,16 +359,19 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
         const known = r.match?.known?.isBox ? r.match.known : null;
         const films = known ? known.films : sameCode.filter((x) => x.film).map((x) => x.film!);
         const name = sameCode.find((x) => x.box)?.box ?? known?.boxName ?? films.map((f) => f.title).slice(0, 2).join(" + ");
-        out.push({ kind: "box", key: `box:${code}`, rows: sameCode, barcode: code, name, films, status: known ? "direct" : "pending" });
+        const base: RowStatus = known ? "direct" : "pending";
+        const status: RowStatus = sameCode.length > 0 && sameCode.every((row) => duplicates.has(row.ref)) ? "duplicate" : base;
+        out.push({ kind: "box", key: `box:${code}`, rows: sameCode, barcode: code, name, films, status });
       } else {
-        out.push({ kind: "single", key: r.ref, row: r, status: rowStatus(r) });
+        const status: RowStatus = duplicates.has(r.ref) ? "duplicate" : rowStatus(r);
+        out.push({ kind: "single", key: r.ref, row: r, status });
       }
     }
     return out;
-  }, [rows]);
+  }, [rows, owned]);
 
   const counts = useMemo(() => {
-    const c: Record<RowStatus, number> = { direct: 0, pending: 0, watched_only: 0, wishlist: 0, no_barcode: 0, no_match: 0 };
+    const c: Record<RowStatus, number> = { direct: 0, pending: 0, watched_only: 0, wishlist: 0, no_barcode: 0, no_match: 0, duplicate: 0 };
     for (const g of groups) c[g.status]++;
     return c;
   }, [groups]);
@@ -370,9 +408,31 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
       setPickerRef(ref);
       return;
     }
-    const row = rows.find((r) => r.ref === ref);
-    const film = row?.options.find((f) => String(f.tmdbId) === value) ?? null;
-    updateRows([ref], { film, include: !!film });
+    setRows((prev) => {
+      const next = prev.map((r) => {
+        if (r.ref !== ref) return r;
+        const film = r.options.find((f) => String(f.tmdbId) === value) ?? null;
+        return { ...r, film };
+      });
+      const duplicates = findDuplicates(next.map(identityOf), owned);
+      return next.map((r) => {
+        if (r.ref !== ref) return r;
+        const status: RowStatus = duplicates.has(r.ref) ? "duplicate" : rowStatus(r);
+        return { ...r, include: includeFor(status) };
+      });
+    });
+  }
+
+  function onBarcode(ref: string, value: string) {
+    setRows((prev) => {
+      const next = prev.map((r) => (r.ref === ref ? { ...r, barcodeInput: value } : r));
+      const duplicates = findDuplicates(next.map(identityOf), owned);
+      return next.map((r) => {
+        if (r.ref !== ref) return r;
+        const status: RowStatus = duplicates.has(r.ref) ? "duplicate" : rowStatus(r);
+        return { ...r, include: includeFor(status) };
+      });
+    });
   }
 
   // ---------- Step 4: import ----------
@@ -397,6 +457,7 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
       if (!isIncluded(g) || g.status === "no_match" || g.status === "no_barcode") continue;
       if (g.kind === "single") {
         const r = g.row;
+        if (!r.film) continue;
         items.push({
           kind: "single",
           ref: r.ref,
@@ -414,6 +475,10 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
           details: { cut: r.cut, label: r.label, region: r.region, audioLanguages: r.audio, subtitleLanguages: r.subtitles },
           purchase: r.purchase,
           location: r.location,
+          note: r.notes,
+          loanedTo: r.loanedTo,
+          condition: r.condition,
+          watchedExplicit: r.watchedExplicit,
           ...(r.toWishlist ? { toWishlist: true, barcode: null } : {}),
         });
       } else {
@@ -469,6 +534,7 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
     wishlist: t("import_status_wishlist"),
     no_barcode: t("import_status_no_barcode"),
     no_match: t("import_status_no_match"),
+    duplicate: t("import_status_duplicate"),
   };
 
   return (
@@ -645,15 +711,21 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
                       variant={letterboxd === mode ? "default" : "secondary"}
                       onClick={() => {
                         setLetterboxd(mode);
-                        setRows((prev) =>
-                          prev.map((r) => ({
+                        setRows((prev) => {
+                          const next = prev.map((r) => ({
                             ...r,
                             toWishlist: mode === "watchlist",
                             toWatchedOnly: mode === "watched",
                             watched: mode === "watched",
+                            watchedExplicit: mode === "watched" || r.watchedExplicit,
                             rating: mode === "watchlist" ? null : r.rating,
-                          })),
-                        );
+                          }));
+                          const duplicates = findDuplicates(next.map(identityOf), owned);
+                          return next.map((r) => {
+                            const status: RowStatus = duplicates.has(r.ref) ? "duplicate" : rowStatus(r);
+                            return { ...r, include: includeFor(status) };
+                          });
+                        });
                       }}
                     >
                       {t(mode === "watched" ? "import_letterboxd_as_watched" : "import_letterboxd_as_wishlist")}
@@ -662,6 +734,11 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
                 </div>
               </CardContent>
             </Card>
+          )}
+          {counts.duplicate > 0 && (
+            <p className="text-sm text-muted-foreground" role="status">
+              {t("import_duplicate_hint", counts.duplicate)}
+            </p>
           )}
           <Card className="border-primary/30 bg-primary/5">
             <CardContent className="flex flex-col gap-1 pt-5">
@@ -695,7 +772,7 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
                 const refs = g.rows.map((r) => r.ref);
                 const included = g.rows.some((r) => r.include);
                 return (
-                  <li key={g.key} className="flex flex-col gap-3 rounded-card border border-border/70 bg-card p-3">
+                  <li key={g.key} className={cn("flex flex-col gap-3 rounded-card border border-border/70 bg-card p-3", !included && "opacity-60")}>
                     <div className="flex items-start gap-3">
                       <Checkbox checked={included} onCheckedChange={(v) => updateRows(refs, { include: v === true })} className="mt-1" />
                       <Package className="mt-0.5 size-5 shrink-0 text-primary" />
@@ -723,13 +800,13 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
               }
               const r = g.row;
               // A known barcode fixes the release (seasons included); "direct" without a barcode is a personal copy.
-              const fixedByBarcode = g.status === "direct" && !!r.barcodeInput.trim();
+              const fixedByBarcode = (g.status === "direct" || g.status === "duplicate") && !!r.barcodeInput.trim();
               return (
                 <li key={g.key} className={cn("flex flex-col gap-3 rounded-card border border-border/70 bg-card p-3", !r.include && "opacity-60")}>
                   <div className="flex items-start gap-3">
                     <Checkbox
                       checked={r.include}
-                      disabled={g.status === "no_match" || g.status === "no_barcode"}
+                      disabled={g.status === "no_match" || g.status === "no_barcode" || !r.film}
                       onCheckedChange={(v) => updateRows([r.ref], { include: v === true })}
                       className="mt-1"
                     />
@@ -777,11 +854,7 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
                     )}
                     <Input
                       value={r.barcodeInput}
-                      onChange={(e) => {
-                        const next = { ...r, barcodeInput: e.target.value };
-                        const st = rowStatus(next);
-                        updateRows([r.ref], { barcodeInput: e.target.value, include: st !== "no_match" && st !== "no_barcode" });
-                      }}
+                      onChange={(e) => onBarcode(r.ref, e.target.value)}
                       placeholder={t("import_barcode_placeholder")}
                       inputMode="numeric"
                       className="font-mono text-xs"
@@ -919,13 +992,18 @@ export function CollectionImport({ collections, mediaTypes, edities, ownedReady 
         onSelect={(m) => {
           if (!pickerRef) return;
           const film: ImportFilm = { tmdbId: m.id, title: m.title, poster: m.poster_path, year: m.release_date?.slice(0, 4) || null };
-          setRows((prev) =>
-            prev.map((r) =>
-              r.ref === pickerRef
-                ? { ...r, film, options: r.options.some((o) => o.tmdbId === film.tmdbId) ? r.options : [film, ...r.options], include: true }
-                : r,
-            ),
-          );
+          const ref = pickerRef;
+          setRows((prev) => {
+            const next = prev.map((r) =>
+              r.ref === ref ? { ...r, film, options: r.options.some((o) => o.tmdbId === film.tmdbId) ? r.options : [film, ...r.options] } : r,
+            );
+            const duplicates = findDuplicates(next.map(identityOf), owned);
+            return next.map((r) => {
+              if (r.ref !== ref) return r;
+              const status: RowStatus = duplicates.has(r.ref) ? "duplicate" : rowStatus(r);
+              return { ...r, include: includeFor(status) };
+            });
+          });
           setPickerRef(null);
         }}
       />

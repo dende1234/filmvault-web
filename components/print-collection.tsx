@@ -8,6 +8,7 @@ import { coverUrl } from "@/lib/covers";
 import { isSeries } from "@/lib/titles";
 import { PrintButton } from "@/components/print-button";
 import { formatPrice, totalValue } from "@/lib/purchase";
+import { summarizeCollection } from "@/lib/collection-report";
 
 /** One line on the list: a single copy, or a box with its films. */
 type Line = { key: string; head: OwnCopy; films: OwnCopy[] };
@@ -48,14 +49,19 @@ export function PrintCollection({
   locale: string;
 }) {
   const lines = toLines(copies);
-  const byFormat = new Map<string, number>();
-  for (const l of lines) byFormat.set(l.head.item.type || "–", (byFormat.get(l.head.item.type || "–") ?? 0) + 1);
-  const boxCount = lines.filter((l) => l.films.length > 0).length;
-  const titleCount = copies.length;
+  const summary = summarizeCollection(
+    copies.map((copy) => ({
+      itemGroupId: copy.item.item_group_id,
+      boxGroupId: copy.item.box_group_id,
+      isBox: copy.item.is_box,
+      format: copy.item.type || "–",
+      purchasePrice: copy.item.purchase_price ?? null,
+    })),
+  );
   const scope = collection ? (names.get(collection) ?? "") : dict.print_all_collections;
   const showCollection = !collection && names.size > 1;
+  const showPurchased = copies.some((copy) => copy.item.purchase_date);
   const today = new Date().toLocaleDateString(locale === "en" ? "en-GB" : "nl-NL", { day: "numeric", month: "long", year: "numeric" });
-  const value = totalValue(copies.map((c) => c.item));
   const lineValue = (l: Line) => totalValue((l.films.length ? l.films : [l.head]).map((c) => c.item));
   const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(locale === "en" ? "en-GB" : "nl-NL") : "");
 
@@ -74,24 +80,33 @@ export function PrintCollection({
       <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground print:hidden">{dict.print_hint}</p>
 
       <header className="flex flex-col gap-1 border-b border-border pb-4 print:border-black/30">
+        <p className="text-sm font-medium text-muted-foreground print:text-black/70">{dict.print_insurance_kicker}</p>
         <h1 className="font-display text-3xl font-semibold tracking-tight">{dict.print_title}</h1>
         <p className="text-sm text-muted-foreground print:text-black/70">
           {[scope, ownerName, format(dict.print_date, today)].filter(Boolean).join(" · ")}
         </p>
         <p className="text-sm">
-          {format(dict.print_summary, titleCount, lines.length)}
-          {boxCount > 0 && <> · {format(boxCount === 1 ? dict.print_summary_box : dict.print_summary_boxes, boxCount)}</>}
-          {" · "}
-          {Array.from(byFormat.entries())
-            .sort((a, b) => b[1] - a[1])
-            .map(([f, n]) => `${n}× ${f}`)
-            .join(", ")}
+          {format(dict.print_summary, summary.titleCount, summary.copyCount)}
+          {summary.boxCount > 0 && <> · {format(summary.boxCount === 1 ? dict.print_summary_box : dict.print_summary_boxes, summary.boxCount)}</>}
         </p>
-        {value.priced > 0 && (
+        {summary.byFormat.length > 0 && (
+          <table className="w-auto border-collapse text-sm">
+            <caption className="mb-1 text-left font-medium">{dict.print_format_heading}</caption>
+            <tbody>
+              {summary.byFormat.map((entry) => (
+                <tr key={entry.format}>
+                  <th scope="row" className="py-0.5 pr-6 text-left font-normal">{entry.format}</th>
+                  <td className="py-0.5 tabular-nums">{entry.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {summary.priced > 0 && (
           <p className="text-sm font-medium">
-            {format(dict.print_total_value, formatPrice(value.total, locale))}
-            {value.priced < lines.length && (
-              <span className="font-normal text-muted-foreground print:text-black/70"> · {format(dict.print_total_value_partial, value.priced)}</span>
+            {format(dict.print_total_value, formatPrice(summary.total, locale))}
+            {summary.priced < summary.copyCount && (
+              <span className="font-normal text-muted-foreground print:text-black/70"> · {format(dict.print_total_value_partial, summary.priced)}</span>
             )}
           </p>
         )}
@@ -111,7 +126,8 @@ export function PrintCollection({
               <th className="py-2 pr-3 font-medium">{dict.print_col_barcode}</th>
               <th className="py-2 pr-3 font-medium">{dict.print_col_condition}</th>
               {showCollection && <th className="py-2 pr-3 font-medium">{dict.print_col_collection}</th>}
-              {value.priced > 0 && <th className="py-2 pr-3 text-right font-medium">{dict.print_col_price}</th>}
+              {summary.priced > 0 && <th className="py-2 pr-3 text-right font-medium">{dict.print_col_price}</th>}
+              {showPurchased && <th className="py-2 pr-3 font-medium">{dict.print_col_purchased}</th>}
               <th className="py-2 font-medium">{dict.print_col_added}</th>
             </tr>
           </thead>
@@ -120,6 +136,7 @@ export function PrintCollection({
               const it = head.item;
               const src = coverUrl(it.custom_cover_path) ?? posterUrl(it.movie_poster, "w200");
               const edition = [it.editie !== "Normaal" ? it.editie : null, it.cut, it.label].filter(Boolean).join(" · ");
+              const worth = lineValue({ key, head, films });
               return (
                 <tr key={key} className="break-inside-avoid border-b border-border/60 align-top print:border-black/15">
                   <td className="py-1.5 pr-2">
@@ -149,11 +166,12 @@ export function PrintCollection({
                   <td className="py-1.5 pr-3 font-mono text-xs whitespace-nowrap">{it.barcode ?? ""}</td>
                   <td className="py-1.5 pr-3">{it.condition ?? ""}</td>
                   {showCollection && <td className="py-1.5 pr-3">{head.collections.join(", ")}</td>}
-                  {value.priced > 0 && (
+                  {summary.priced > 0 && (
                     <td className="py-1.5 pr-3 text-right whitespace-nowrap tabular-nums">
-                      {lineValue({ key, head, films }).priced > 0 ? formatPrice(lineValue({ key, head, films }).total, locale) : ""}
+                      {worth.priced > 0 ? formatPrice(worth.total, locale) : ""}
                     </td>
                   )}
+                  {showPurchased && <td className="py-1.5 pr-3 whitespace-nowrap">{date(it.purchase_date ?? null)}</td>}
                   <td className="py-1.5 whitespace-nowrap">{date(it.added_at)}</td>
                 </tr>
               );

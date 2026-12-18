@@ -27,6 +27,15 @@ test.describe("signed-in member", () => {
     }
   });
 
+  test("import and the insurance report open", async ({ page }) => {
+    await page.goto("/collections/import");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("button", { name: /csv|xml/i })).toBeVisible();
+    await page.goto("/collections/print");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText(/inboedelverzekering|home insurance/i)).toBeVisible();
+  });
+
   test("scan page switches between its tabs", async ({ page }) => {
     await page.goto("/scannen");
     await page.getByRole("tab", { name: /meerdere|several/i }).click();

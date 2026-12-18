@@ -1,6 +1,7 @@
 "use client";
 
 import { cloneElement, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/locale-provider";
@@ -192,6 +193,21 @@ export function ProfileForm({ profile }: { profile: Profile }) {
             {t("data_export_button")}
           </a>
         </Button>
+      </div>
+
+      <div className="mt-4 border-t border-border pt-6">
+        <h2 className="mb-2 text-base font-semibold">{t("collection_backup_title")}</h2>
+        <p className="mb-3 text-sm text-muted-foreground">{t("collection_backup_hint")}</p>
+        <div className="flex flex-col gap-2">
+          <Button asChild variant="outline" className="w-full">
+            <a href="/api/export" download>
+              {t("collection_backup_csv")}
+            </a>
+          </Button>
+          <Button asChild variant="outline" className="w-full">
+            <Link href="/collections/print">{t("collection_backup_pdf")}</Link>
+          </Button>
+        </div>
       </div>
 
       <div className="mt-4 border-t border-border pt-6">
