@@ -19,7 +19,8 @@ import {
   titleOverviewPath,
   type PublicTitleFacts,
 } from "@/lib/public-title";
-import { SITE_URL } from "@/lib/site";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { breadcrumbJsonLd, jsonLdHtml } from "@/lib/structured-data";
 import { createClient } from "@/lib/supabase/server";
 import { parseTitleId, titleHref, type TitleKind } from "@/lib/titles";
 import { getMovieDetail, getTvDetail } from "@/lib/tmdb/server";
@@ -95,13 +96,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: path },
+    // The share image is ./opengraph-image.tsx. Setting images here would replace it.
     openGraph: {
       title,
       description,
       url: path,
       type: facts.kind === "tv" ? "video.tv_show" : "video.movie",
       ...(facts.kind === "movie" && facts.runtime ? { duration: facts.runtime * 60 } : {}),
-      ...(facts.image ? { images: [{ url: facts.image, alt: facts.name }] } : {}),
     },
   };
 }
@@ -118,6 +119,11 @@ export default async function TitlePage({ params }: Props) {
   const path = titleOverviewPath(parsed.titleId) ?? `/titel/${type}/${id}`;
   const canonical = `${SITE_URL}${path}`;
   const jsonLd = titleJsonLd(facts, releases, canonical);
+  const crumbs = breadcrumbJsonLd(SITE_URL, [
+    { name: SITE_NAME, path: "/" },
+    { name: dict.catalog_kicker, path: "/catalogus" },
+    { name: facts.name, path },
+  ]);
   const kicker = facts.kind === "tv" ? dict.titel_kicker_series : dict.titel_kicker_film;
   const seasonLabel =
     facts.kind === "tv" && facts.seasonCount
@@ -136,7 +142,8 @@ export default async function TitlePage({ params }: Props) {
 
   return (
     <GuideShell>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(crumbs) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(jsonLd) }} />
       <Link href="/catalogus" className="text-sm font-medium text-primary hover:underline">
         {dict.uitgave_back}
       </Link>

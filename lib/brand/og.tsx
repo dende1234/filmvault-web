@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { shareCardTitle } from "@/lib/brand/share-card";
 
 /** Shared bits for the Open Graph images (link previews in WhatsApp,
  * Facebook, Reddit): the cinema background, the Filmory mark, a poster fan. */
@@ -52,6 +53,70 @@ export function OgPosterFan({ urls, height = 320 }: { urls: string[]; height?: n
         );
       })}
     </div>
+  );
+}
+
+function posterSrc(poster: string | null): string | null {
+  if (!poster?.startsWith("data:image/")) return null;
+  if (poster.length > 2_000_000) return null;
+  return poster;
+}
+
+/** Link preview for a public title or release: the name, one gold detail
+ * line (format/edition or release count) and a poster when we already have
+ * the bytes. A remote URL is ignored. If the inlined poster cannot be
+ * decoded, the same card is rendered without it. */
+export async function shareOgImage({ title, detail, poster }: { title: string; detail: string; poster: string | null }) {
+  const safe = posterSrc(poster);
+  try {
+    return await painted(renderShareCard(title, detail, safe));
+  } catch {
+    return painted(renderShareCard(title, detail, null));
+  }
+}
+
+async function painted(image: ImageResponse): Promise<Response> {
+  const bytes = await image.arrayBuffer();
+  return new Response(bytes, { headers: { "content-type": "image/png" } });
+}
+
+function renderShareCard(title: string, detail: string, poster: string | null) {
+  const name = shareCardTitle(title);
+  const titleSize = name.length > 48 ? 44 : name.length > 32 ? 52 : 60;
+  return new ImageResponse(
+    (
+      <div style={{ width: "100%", height: "100%", display: "flex", background: OG_BG, color: "#f1ede4", padding: 64 }}>
+        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: poster ? 700 : "100%" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <OgMark />
+            <span style={{ fontSize: 34, fontWeight: 700, letterSpacing: -0.5 }}>Filmory</span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            <span style={{ fontSize: titleSize, fontWeight: 700, lineHeight: 1.08, letterSpacing: -1.2 }}>{name}</span>
+            <span style={{ fontSize: 28, color: "#e5a823" }}>{detail}</span>
+          </div>
+          <span style={{ fontSize: 24, color: "#a29e96" }}>filmory.nl</span>
+        </div>
+        {poster && (
+          <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "flex-end" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={poster}
+              alt=""
+              width={300}
+              height={450}
+              style={{
+                borderRadius: 14,
+                objectFit: "cover",
+                boxShadow: "0 18px 40px rgba(0,0,0,0.55)",
+                border: "2px solid rgba(255,255,255,0.08)",
+              }}
+            />
+          </div>
+        )}
+      </div>
+    ),
+    OG_SIZE,
   );
 }
 

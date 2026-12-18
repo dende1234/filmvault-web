@@ -135,6 +135,12 @@ export type ReleaseTitleInfo = {
   posterPath: string | null;
 };
 
+/** True when the public release has no label, region, audio or subtitles.
+ * Cut is separate: a known cut does not fill in those four. */
+export function releaseDetailsMissing(release: Pick<PublicRelease, "label" | "region" | "audio" | "subtitles">): boolean {
+  return !release.label?.trim() && !release.region?.trim() && release.audio.length === 0 && release.subtitles.length === 0;
+}
+
 export function gtinProps(code: string): Record<string, string> {
   if (!isValidEanUpc(code)) return {};
   if (code.length === 13) return { gtin13: code };

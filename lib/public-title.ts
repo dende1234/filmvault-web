@@ -50,6 +50,46 @@ export function formatRank(type: string): number {
   return 4;
 }
 
+export type CatalogTitleLink = {
+  titleId: number;
+  name: string;
+  posterPath: string | null;
+  href: string;
+};
+
+/** A short row of titles from one catalogue page. Titles with more known
+ * releases come first; ties keep the order they first appeared. */
+export function popularCatalogTitles(
+  releases: { films: { tmdbId: number }[] }[],
+  names: ReadonlyMap<number, { name: string; posterPath: string | null }>,
+  counts: Readonly<Record<number, number>> = {},
+  limit = 6,
+): CatalogTitleLink[] {
+  const cap = Number.isInteger(limit) && limit > 0 ? limit : 6;
+  const seen = new Set<number>();
+  const links: (CatalogTitleLink & { order: number })[] = [];
+  for (const release of releases) {
+    for (const film of release.films) {
+      if (seen.has(film.tmdbId)) continue;
+      const href = titleOverviewPath(film.tmdbId);
+      if (!href) continue;
+      seen.add(film.tmdbId);
+      const info = names.get(film.tmdbId);
+      links.push({
+        titleId: film.tmdbId,
+        name: info?.name?.trim() || `TMDB #${Math.abs(film.tmdbId)}`,
+        posterPath: info?.posterPath ?? null,
+        href,
+        order: links.length,
+      });
+    }
+  }
+  return links
+    .sort((a, b) => (counts[b.titleId] ?? 0) - (counts[a.titleId] ?? 0) || a.order - b.order)
+    .slice(0, cap)
+    .map(({ titleId, name, posterPath, href }) => ({ titleId, name, posterPath, href }));
+}
+
 export function sortPublicReleases(releases: PublicRelease[]): PublicRelease[] {
   return [...releases].sort((a, b) => {
     const byFormat = formatRank(a.type) - formatRank(b.type);
@@ -181,8 +221,9 @@ function property(name: string, value: string) {
   return { "@type": "PropertyValue" as const, name, value };
 }
 
-/** Movie or TVSeries for the title, plus one Product (with an Offer that
- * points at `/uitgave`) per physical release. No price: Filmory doesn't sell. */
+/** Movie or TVSeries for the title, plus one Product per physical release.
+ * The product links to `/uitgave` through `url`. No Offer: Filmory doesn't
+ * sell, and an Offer without price and availability is invalid markup. */
 export function titleJsonLd(facts: PublicTitleFacts, releases: PublicRelease[], canonical: string) {
   const origin = new URL(canonical).origin;
   const workId = `${canonical}#work`;
@@ -214,7 +255,6 @@ export function titleJsonLd(facts: PublicTitleFacts, releases: PublicRelease[], 
       ...(release.label ? { brand: { "@type": "Brand", name: release.label } } : {}),
       ...gtinProps(release.barcode),
       ...(specs.length ? { additionalProperty: specs } : {}),
-      offers: { "@type": "Offer", url, itemOffered: { "@id": `${url}#product` } },
     };
   });
   const work = {

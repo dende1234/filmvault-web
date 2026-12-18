@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Compass, LibraryBig, UserPlus, ScanBarcode, Store, FileUp } from "lucide-react";
 import { getDictionary } from "@/lib/i18n/dictionary";
 import { getLocale } from "@/lib/preferences";
@@ -9,6 +10,12 @@ import { PosterWall } from "@/components/movie/poster-wall";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NewsletterSignup } from "@/components/newsletter-signup";
+import { SITE_URL } from "@/lib/site";
+import { homeJsonLd, jsonLdHtml } from "@/lib/structured-data";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 // Public landing page. Logged-in visitors never see it: the auth proxy
 // (lib/supabase/proxy.ts) sends them from "/" straight to /dashboard.
@@ -27,6 +34,7 @@ export default async function LandingPage() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdHtml(homeJsonLd(SITE_URL, dict.meta_description)) }} />
       <header className="absolute inset-x-0 top-0 z-20">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 md:px-8">
           <Logo markClassName="size-8" />
