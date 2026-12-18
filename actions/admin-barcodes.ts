@@ -15,15 +15,19 @@ import { isMissingError } from "@/lib/admin/migrations";
 import {
   CATALOG_PAGE_SIZE,
   catalogueTitleIds,
+  catalogMetaFallback,
   catalogOrFilter,
   catalogUpdateBody,
   hasReleaseMeta,
   isUuid,
   mergeSeasonOptions,
   mergeTitleIds,
+  missingReleaseMetaFields,
+  missingReleaseMetaFilter,
   releaseYear,
   shouldSearchTitles,
   type CatalogQuery,
+  type MissingMetaField,
   type ReleaseMeta,
   type SeasonChoice,
 } from "@/lib/admin/barcode-catalog";
@@ -62,6 +66,16 @@ export type CatalogListItem = ListRow & {
   title: string | null;
   poster: string | null;
   year: string | null;
+  /** Empty fields when the missing-metadata filter loaded them. Null otherwise. */
+  missingMeta: MissingMetaField[] | null;
+};
+
+export type CatalogListResult = {
+  items: CatalogListItem[];
+  total: number;
+  pageSize: number;
+  /** The missing-metadata filter was asked for, and barcode_release_meta.sql has not run. */
+  metaUnavailable: boolean;
 };
 
 export type CatalogBarcodeDetail = DetailRow & {
@@ -118,37 +132,70 @@ async function titlesFor(ids: number[], locale: string) {
   return new Map(pairs);
 }
 
+type MetaListRow = ListRow & {
+  label?: string | null;
+  region?: string | null;
+  audio_languages?: string[] | null;
+  subtitle_languages?: string[] | null;
+};
+
+/** Release columns for the missing-metadata filter. Kept as its own string so it stays out of the unfiltered list. */
+const META_LIST_COLUMNS = `${LIST_COLUMNS}, label, region, audio_languages, subtitle_languages`;
+
+function applyCatalogFilters<T extends { eq: (column: string, value: string) => T; gt: (column: string, value: number) => T; lt: (column: string, value: number) => T; or: (filters: string) => T }>(
+  request: T,
+  query: CatalogQuery,
+  titleIds: number[],
+): T {
+  let next = request;
+  if (query.type) next = next.eq("type", query.type);
+  if (query.editie) next = next.eq("editie", query.editie);
+  if (query.kind === "movie") next = next.gt("tmdb_movie_id", 0);
+  if (query.kind === "tv") next = next.lt("tmdb_movie_id", 0);
+  const or = catalogOrFilter(query.q, titleIds);
+  if (or) next = next.or(or);
+  return next;
+}
+
 /** One page of the master barcode list, newest first, with TMDB title,
- * poster and year for the rows on this page. */
-export async function listBarcodeCatalog(query: CatalogQuery): Promise<{ items: CatalogListItem[]; total: number; pageSize: number }> {
+ * poster and year for the rows on this page. The missing-metadata filter
+ * reads release columns only when it is on, and reports them absent instead
+ * of failing when barcode_release_meta.sql has not run. */
+export async function listBarcodeCatalog(query: CatalogQuery): Promise<CatalogListResult> {
   await requireAdmin();
   const supabase = await createClient();
   const locale = await getLocale();
   const titleIds = query.q ? await titleIdsForQuery(supabase, query.q, locale) : [];
 
-  let request = supabase
+  const from = query.page * CATALOG_PAGE_SIZE;
+  const to = from + CATALOG_PAGE_SIZE - 1;
+  const ordered = supabase
     .from("barcodes")
-    .select(LIST_COLUMNS, { count: "exact" })
+    .select(query.missingMeta ? META_LIST_COLUMNS : LIST_COLUMNS, { count: "exact" })
     .order("created_at", { ascending: false, nullsFirst: false })
     .order("id", { ascending: false });
-  if (query.type) request = request.eq("type", query.type);
-  if (query.editie) request = request.eq("editie", query.editie);
-  if (query.kind === "movie") request = request.gt("tmdb_movie_id", 0);
-  if (query.kind === "tv") request = request.lt("tmdb_movie_id", 0);
-  const or = catalogOrFilter(query.q, titleIds);
-  if (or) request = request.or(or);
-
-  const from = query.page * CATALOG_PAGE_SIZE;
-  const { data, error, count } = await request.range(from, from + CATALOG_PAGE_SIZE - 1);
-  if (error) throw error;
-  const rows = (data ?? []) as ListRow[];
+  let request = applyCatalogFilters(ordered, query, titleIds);
+  if (query.missingMeta) request = request.or(missingReleaseMetaFilter());
+  const queried = await request.range(from, to);
+  if (query.missingMeta && catalogMetaFallback(queried.error) === "unavailable") {
+    return { items: [], total: 0, pageSize: CATALOG_PAGE_SIZE, metaUnavailable: true };
+  }
+  if (queried.error) throw queried.error;
+  const rows = (queried.data ?? []) as unknown as MetaListRow[];
   const titles = await titlesFor(rows.map((row) => row.tmdb_movie_id), locale);
   return {
     pageSize: CATALOG_PAGE_SIZE,
-    total: count ?? rows.length,
+    total: queried.count ?? rows.length,
+    metaUnavailable: false,
     items: rows.map((row) => {
       const title = titles.get(row.tmdb_movie_id);
-      return { ...row, title: title?.title ?? null, poster: title?.poster ?? null, year: title?.year ?? null };
+      return {
+        ...row,
+        title: title?.title ?? null,
+        poster: title?.poster ?? null,
+        year: title?.year ?? null,
+        missingMeta: query.missingMeta ? missingReleaseMetaFields(row) : null,
+      };
     }),
   };
 }

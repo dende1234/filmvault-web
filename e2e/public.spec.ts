@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 
 // Pages anyone can open. Each must render and have no serious or critical
 // accessibility problems (axe-core, WCAG 2 A/AA).
-const PAGES = ["/voorbeeld", "/login", "/register", "/gids", "/privacy", "/feedback"];
+const PAGES = ["/voorbeeld", "/login", "/register", "/gids", "/privacy", "/feedback", "/catalogus"];
 
 for (const path of PAGES) {
   test(`${path} renders and is accessible`, async ({ page }) => {
@@ -30,10 +30,26 @@ test("collection import, the insurance report and the CSV export ask you to log 
   await expect(page).toHaveURL(/\/login/);
 });
 
+test("a release page stays public when the barcode is unknown", async ({ page }) => {
+  const response = await page.goto("/uitgave/ab");
+  expect(response?.status()).toBe(404);
+  await expect(page).not.toHaveURL(/\/login/);
+});
+
 test("the film-list admin pages ask signed-out visitors to log in", async ({ page }) => {
   await page.goto("/admin/manage-films");
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/admin/manage-films/00000000-0000-4000-8000-000000000001");
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("the missing-metadata filter still sends signed-out visitors to login", async ({ page }) => {
+  const res = await page.goto("/admin/manage-films?meta=missing");
+  expect(res?.status(), "missing-metadata filter").toBeLessThan(400);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByLabel(/e-?mail/i)).toBeVisible();
+  const edit = await page.goto("/admin/manage-films/00000000-0000-4000-8000-000000000001?meta=missing");
+  expect(edit?.status(), "edit page with the filter").toBeLessThan(400);
   await expect(page).toHaveURL(/\/login/);
 });
 

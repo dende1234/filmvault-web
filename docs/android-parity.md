@@ -10,6 +10,7 @@ should at least do (**keep**), and what it could add (**could**).
 
 | Table.column | Migration | Keep | Could |
 |---|---|---|---|
+| `barcodes.cut`, `label`, `region`, `audio_languages`, `subtitle_languages` | `barcode_release_meta.sql` | When Android approves a barcode, write these onto `barcodes` too, and only fill a column that is still null. When a known barcode is added to a collection, copy them onto the new copy | Show and edit them on the master barcode |
 | `collection_items.purchase_price`, `purchase_date`, `purchase_shop` | `purchase_details.sql` | Copy them along when a copy is added to another collection (same `item_group_id`) | Edit them, show collection value |
 | `collection_items.for_trade` (`sale`/`trade`/`both`) | `trade_list.sql` | Copy along per `item_group_id` | Mark for sale/trade |
 | `collection_items.shelf_location` (≤ 80 chars) | `shelf_location.sql` | Copy along per `item_group_id` | Edit and filter by location |

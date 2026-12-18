@@ -366,7 +366,7 @@ export function PendingBarcodesList({ cards: initialCards }: { cards: PendingBar
                       {isSeries(first.tmdb_movie_id) && ` · ${t("picker_kind_series")} · ${seasonsLabel(first.seasons)}`}
                     </p>
                     {(first.cut || first.label || first.region || first.audio_languages?.length || first.subtitle_languages?.length) && (
-                      // Details from the submitter (e.g. a CSV import); they land on the copy when approved.
+                      // Details from the submitter. Approval stores them on the copy and on the master barcode.
                       <p className="text-xs text-muted-foreground">
                         {[
                           first.cut,

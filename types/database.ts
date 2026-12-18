@@ -134,6 +134,14 @@ export interface Barcode {
   editie: string;
   /** Series only: season numbers in this release (series_support.sql). */
   seasons?: number[] | null;
+  /** Release details (barcode_release_meta.sql). Absent until that migration runs. */
+  cut?: string | null;
+  label?: string | null;
+  /** Region code, same values as collection_items: "B", "2/4", "Regiovrij". */
+  region?: string | null;
+  /** ISO 639-1 codes. */
+  audio_languages?: string[] | null;
+  subtitle_languages?: string[] | null;
   is_box: boolean;
   box_group_id: string | null;
   box_name: string | null;

@@ -62,9 +62,10 @@ export async function adminRegisterBarcodeWithConflictTitle(
   type: string,
   editie: string,
   seasons?: number[] | null,
+  meta?: import("@/lib/copy-details").CopyDetailsInput | null,
 ): Promise<{ error: "duplicate"; conflictTitle: string } | { error: "other" } | { error: null; id: string }> {
   try {
-    const id = await adminRegisterBarcode(tmdbMovieId, normalizeBarcode(barcode), type, editie, seasons);
+    const id = await adminRegisterBarcode(tmdbMovieId, normalizeBarcode(barcode), type, editie, seasons, meta);
     return { error: null, id };
   } catch (e) {
     if (e instanceof BarcodeAlreadyRegisteredError) {
@@ -79,7 +80,7 @@ export async function adminRegisterBarcodeWithConflictTitle(
 }
 
 /** A master film-list entry plus the TMDB title/poster to show for it. */
-export type KnownBarcodeEntry = Pick<Barcode, "id" | "barcode" | "tmdb_movie_id" | "type" | "editie" | "is_box" | "box_name"> & {
+export type KnownBarcodeEntry = Pick<Barcode, "id" | "barcode" | "tmdb_movie_id" | "type" | "editie" | "is_box" | "box_name" | "cut" | "label" | "region" | "audio_languages" | "subtitle_languages"> & {
   title: string;
   poster_path: string | null;
 };
@@ -99,6 +100,11 @@ async function withMovieInfo(entries: Barcode[], locale: string): Promise<KnownB
     editie: e.editie,
     is_box: e.is_box,
     box_name: e.box_name,
+    cut: e.cut ?? null,
+    label: e.label ?? null,
+    region: e.region ?? null,
+    audio_languages: e.audio_languages ?? null,
+    subtitle_languages: e.subtitle_languages ?? null,
     title: details.get(e.tmdb_movie_id)?.title ?? `TMDB #${e.tmdb_movie_id}`,
     poster_path: details.get(e.tmdb_movie_id)?.poster_path ?? null,
   }));

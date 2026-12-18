@@ -28,9 +28,14 @@ export async function GuideShell({ children }: { children: React.ReactNode }) {
       <footer className="border-t border-border/60">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 text-xs text-muted-foreground md:flex-row md:justify-between md:px-8">
           <p className="max-w-xl">{dict.landing_tmdb_attribution}</p>
-          <Link href="/privacy" className="hover:text-foreground hover:underline">
-            {dict.privacy_policy_link}
-          </Link>
+          <span className="flex gap-4">
+            <Link href="/catalogus" className="hover:text-foreground hover:underline">
+              {dict.catalog_kicker}
+            </Link>
+            <Link href="/privacy" className="hover:text-foreground hover:underline">
+              {dict.privacy_policy_link}
+            </Link>
+          </span>
         </div>
       </footer>
     </div>

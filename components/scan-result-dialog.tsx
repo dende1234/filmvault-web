@@ -56,7 +56,11 @@ export function ScanResultDialog({ result, onClose }: { result: Known; onClose: 
 
   const name = isBox ? (result.boxName ?? result.films[0]?.movie_title ?? "") : result.title.title;
   const poster = isBox ? (result.films[0]?.movie_poster ?? null) : result.title.poster;
-  const scanned = isBox ? release(result.type, result.editie) : release(result.release.type, result.release.editie);
+  const specs = isBox
+    ? { type: result.type, editie: result.editie, cut: result.cut, label: result.label, region: result.region, audio: result.audio_languages, subs: result.subtitle_languages }
+    : { type: result.release.type, editie: result.release.editie, cut: result.release.cut, label: result.release.label, region: result.release.region, audio: result.release.audio_languages, subs: result.release.subtitle_languages };
+  const scanned = release(specs.type, specs.editie, specs.cut, specs.label, specs.region);
+  const inherited = [specs.cut, specs.label, specs.region, specs.audio?.length, specs.subs?.length].some(Boolean);
 
   const banner = {
     owned: {
@@ -167,6 +171,7 @@ export function ScanResultDialog({ result, onClose }: { result: Known; onClose: 
               <span className="line-clamp-2">{name}</span>
             </p>
             <p className="text-sm text-muted-foreground">{t("scan_result_scanned", scanned)}</p>
+            {inherited && mode === "new" && <p className="text-xs text-muted-foreground">{t("scan_result_from_catalog")}</p>}
             {isBox && (
               <p className="line-clamp-2 text-xs text-muted-foreground">
                 {t("box_card_film_count", result.films.length)}: {result.films.map((f) => f.movie_title).join(", ")}
