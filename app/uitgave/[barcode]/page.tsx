@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getPublicRelease } from "@/actions/public-releases";
+import { countPublicReleasesByTitle, getPublicRelease } from "@/actions/public-releases";
 import { GuideShell } from "@/components/guide-shell";
+import { AllReleasesLink } from "@/components/title-releases";
 import { Poster } from "@/components/movie/poster";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -99,18 +100,23 @@ export default async function ReleasePage({ params }: Props) {
   const dict = getDictionary(locale);
   const release = await load(barcode);
   if (!release) notFound();
-  const titles = await titlesForBarcode(barcode, locale);
+  const [titles, counts, signedIn] = await Promise.all([
+    titlesForBarcode(barcode, locale),
+    countPublicReleasesByTitle(release.films.map((film) => film.tmdbId)),
+    (async () => {
+      try {
+        const supabase = await createClient();
+        return !!(await supabase.auth.getUser()).data.user;
+      } catch {
+        return false;
+      }
+    })(),
+  ]);
   const name = headline(release, titles);
   const canonical = `${SITE_URL}${releasePath(release.barcode)}`;
   const jsonLd = releaseJsonLd(release, titles, canonical);
-  let signedIn = false;
-  try {
-    const supabase = await createClient();
-    signedIn = !!(await supabase.auth.getUser()).data.user;
-  } catch {
-    signedIn = false;
-  }
   const addHref = signedIn ? titleHref(release.films[0]?.tmdbId ?? 0) : `/register?ref=uitgave`;
+  const titleLinks = release.films.filter((film, index, all) => all.findIndex((item) => item.tmdbId === film.tmdbId) === index);
 
   return (
     <GuideShell>
@@ -132,6 +138,20 @@ export default async function ReleasePage({ params }: Props) {
               {[titles[0]?.year, release.editie !== "Normaal" ? editionLabel(release.editie, locale) : null, release.label].filter(Boolean).join(" · ")}
             </p>
             {titles[0]?.overview && !release.isBox && <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">{titles[0].overview}</p>}
+            <nav className="flex flex-col gap-1" aria-label={dict.titel_releases_heading}>
+              {titleLinks.map((film) => {
+                const title = titles.find((item) => item.tmdbId === film.tmdbId);
+                return (
+                  <AllReleasesLink
+                    key={film.tmdbId}
+                    titleId={film.tmdbId}
+                    name={title?.name ?? name}
+                    count={counts[film.tmdbId]}
+                    dict={dict}
+                  />
+                );
+              })}
+            </nav>
           </div>
         </div>
 
