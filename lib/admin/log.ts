@@ -27,7 +27,9 @@ export type AdminAction =
   | "titles_refresh"
   | "pending_seasons_set"
   | "help_answer_save"
-  | "help_answer_delete";
+  | "help_answer_delete"
+  | "metadata_suggestion_approve"
+  | "metadata_suggestion_reject";
 
 /** Adds an entry to /admin/log (admin_log.sql). Never fails the action it
  * records: before the table exists, or on any error, it only logs to the

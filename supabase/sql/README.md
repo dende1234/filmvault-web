@@ -48,6 +48,7 @@ Collection onboarding and growth:
 30. `media_types_check.sql` — formats/editions are checked against media_types/edities instead of a fixed list (fixes error 23514 `collection_items_type_check` for admin-added types such as combos)
 31. `series_seasons.sql` — series need their seasons (also in a box): box approval keeps them, admins can set them on a submission; also re-run `add_barcode_later.sql`
 32. `barcode_release_meta.sql` — label, region, audio, subtitles and cut on `barcodes`, copied from an approval without blanking existing catalogue values; public read for `/uitgave` pages. Re-run after `auto_approve.sql` and `series_seasons.sql`
+33. `barcode_metadata_suggestions.sql` — members suggest or correct those release fields from `/uitgave/[barcode]`; admins approve or reject on `/admin/metadata-suggestions`. Approval updates `barcodes` and never writes `media_kind`. Run after `barcode_release_meta.sql`.
 
 
 Apply `owned_releases.sql` and `collection_growth.sql` before deploying the collection onboarding changes.

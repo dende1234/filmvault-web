@@ -40,6 +40,19 @@ const iso639 = z.string().trim().toLowerCase().regex(/^[a-z]{2}$/);
 
 /** Release details stored on barcodes and copied onto a new collection copy.
  * Unknown keys are dropped. Languages are 2-letter ISO 639-1 codes. */
+/** A member suggestion for catalogue release metadata. Unknown keys,
+ * including the generated `media_kind` and `tmdb_movie_id`, are dropped.
+ * Conventions (Regiovrij, 2-letter codes, no empty submission) are checked
+ * in lib/metadata-suggestion.ts against the current barcode. */
+export const metadataSuggestionSchema = z.object({
+  cut: z.string().max(60).nullable().optional(),
+  label: z.string().max(80).nullable().optional(),
+  region: z.string().max(40).nullable().optional(),
+  audioLanguages: z.array(z.string().max(8)).max(20).optional(),
+  subtitleLanguages: z.array(z.string().max(8)).max(40).optional(),
+  note: z.string().max(400).nullable().optional(),
+});
+
 export const barcodeReleaseMetaSchema = z.object({
   cut: z.string().trim().max(60).nullable().optional(),
   label: z.string().trim().max(80).nullable().optional(),

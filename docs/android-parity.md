@@ -81,6 +81,21 @@ of failing.
   first seven days and return in days 7–30, with mature cohorts and source
   breakdowns. Existing `admin_growth_stats()` and its history stay unchanged.
 
+## Release metadata suggestions
+
+- Apply `barcode_metadata_suggestions.sql` after `barcode_release_meta.sql`.
+- `barcode_metadata_suggestions` stores a member's proposed `cut`, `label`,
+  `region`, `audio_languages` and `subtitle_languages` for one barcode, plus
+  an optional note. One open suggestion per member per barcode.
+- Members insert and read their own rows. Admins approve with
+  `approve_barcode_metadata_suggestion(id)`, which writes those columns onto
+  every `barcodes` row with that barcode, and reject with
+  `reject_barcode_metadata_suggestion(id)`.
+- The approval must not write `media_kind` (it is generated) and must not
+  change `tmdb_movie_id`, so a series keeps its negative id.
+- Region free is `Regiovrij`. Languages are 2-letter ISO 639-1 codes.
+- Android can ignore the table. Do not copy `media_kind` onto `barcodes`.
+
 ## Shared wishlist reservations
 
 - `wishlist_reservations.sql` adds a private, RLS-protected reservation table.

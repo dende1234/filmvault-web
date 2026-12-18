@@ -36,6 +36,7 @@ describe("matchHelp", () => {
       ["al mijn gegevens downloaden", "data-download"],
       ["kan ik later een barcode toevoegen aan een film", "barcode-later"],
       ["wat zullen we vanavond kijken", "tonight"],
+      ["fout in het label van een uitgave melden", "release-metadata"],
       ["titelpagina met alle fysieke uitgaven", "title-releases"],
     ];
     for (const [q, id] of cases) expect(matchHelp(q, HELP_ENTRIES)[0]?.entry.id, q).toBe(id);

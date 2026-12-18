@@ -36,6 +36,19 @@ test.describe("signed-in member", () => {
     await expect(page.getByText(/inboedelverzekering|home insurance/i)).toBeVisible();
   });
 
+  test("a known release lets a member suggest metadata", async ({ page }) => {
+    await page.goto("/catalogus");
+    const link = page.locator('a[href^="/uitgave/"]').first();
+    test.skip((await link.count()) === 0, "no public releases in this catalogue");
+    await link.click();
+    await expect(page.getByRole("heading", { name: /Vul aan of meld een fout|Suggest or report an error/i })).toBeVisible();
+    const submit = page.getByRole("button", { name: /Voorstel versturen|Send suggestion/i });
+    await expect(submit).toBeVisible();
+    const unchanged = page.getByText(/Pas minstens één veld aan|Change at least one field/i);
+    if (await unchanged.count()) await expect(submit).toBeDisabled();
+    await expect(page.getByRole("link", { name: /Inloggen om aan te vullen|Sign in to suggest/i })).toHaveCount(0);
+  });
+
   test("scan page switches between its tabs", async ({ page }) => {
     await page.goto("/scannen");
     await page.getByRole("tab", { name: /meerdere|several/i }).click();

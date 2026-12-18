@@ -41,6 +41,31 @@ test("a release page stays public when the barcode is unknown", async ({ page })
   await expect(page).not.toHaveURL(/\/login/);
 });
 
+test("a catalogue release stays public and points signed-out visitors at login", async ({ page }) => {
+  const direct = await page.goto("/uitgave/8712345678901");
+  expect(direct?.status(), "release page").toBeLessThan(500);
+  await expect(page).not.toHaveURL(/\/login/);
+  const signIn = page.getByRole("link", { name: /Inloggen om aan te vullen|Sign in to suggest/i });
+  if (await signIn.count()) {
+    await expect(signIn).toHaveAttribute("href", /\/login\?next=%2Fuitgave%2F/);
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+    expect(serious.map((v) => `${v.id}: ${v.nodes.length}× ${v.help}`)).toEqual([]);
+  }
+});
+
+test("release suggestions ask signed-out visitors to log in", async ({ page }) => {
+  const res = await page.goto("/admin/metadata-suggestions");
+  expect(res?.status(), "metadata suggestions").toBeLessThan(400);
+  await expect(page).toHaveURL(/\/login/);
+});
+
+test("login keeps a release page as the return path", async ({ page }) => {
+  await page.goto("/login?next=%2Fuitgave%2F8712345678901");
+  await expect(page.getByLabel(/e-?mail/i)).toBeVisible();
+  await expect(page).toHaveURL(/\/login\?next=/);
+});
+
 test("title overview pages stay public", async ({ page }) => {
   for (const path of ["/titel/film/0", "/titel/movie/550", "/titel/serie/-5", "/titel/film/abc"]) {
     const response = await page.goto(path);

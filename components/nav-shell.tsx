@@ -43,6 +43,7 @@ import {
   PieChart,
   Search,
   ClipboardCheck,
+  SquarePen,
   ScrollText,
   Sparkles,
   Activity,
@@ -243,6 +244,7 @@ export function NavShell({
             <>
               <NavLink href="/admin/status" icon={Activity} label={t("admin_status_label")} onNavigate={close} />
               <NavLink href="/admin/pending-barcodes" icon={FileCheck} label={t("pending_approvals_label")} onNavigate={close} />
+              <NavLink href="/admin/metadata-suggestions" icon={SquarePen} label={t("admin_metadata_suggestions_label")} onNavigate={close} />
               <NavLink href="/admin/add-film" icon={FilePlus} label={t("admin_add_film_label")} onNavigate={close} />
               <NavLink href="/admin/scan-shelf" icon={ScanLine} label={t("admin_shelf_scan_label")} onNavigate={close} />
               <NavLink href="/admin/manage-films" icon={Pencil} label={t("admin_manage_films_label")} onNavigate={close} />
