@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { BarcodeReleaseEditor } from "@/components/admin/barcode-release-editor";
 import { MovieSearchPickerDialog } from "@/components/movie-search-picker-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
@@ -155,7 +156,8 @@ export function AdminManageFilmsClient() {
           <div className="flex flex-col gap-2">
             {barcodes.map((barcode) => (
               <Card key={barcode.id}>
-                <CardContent className="flex flex-wrap items-center gap-2 pt-5">
+                <CardContent className="flex flex-col gap-4 pt-5">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="mr-auto font-mono text-sm">{barcode.barcode}</span>
                   <Select
                     value={barcode.type}
@@ -195,6 +197,12 @@ export function AdminManageFilmsClient() {
                   >
                     {t("action_delete")}
                   </Button>
+                </div>
+                <BarcodeReleaseEditor
+                  key={`${barcode.id}:${barcode.type}`}
+                  barcode={barcode}
+                  onSaved={(next) => setBarcodes((prev) => prev.map((row) => (row.id === next.id ? next : row)))}
+                />
                 </CardContent>
               </Card>
             ))}

@@ -59,6 +59,19 @@ function KnownEntryRow({ entry }: { entry: KnownBarcodeEntry }) {
           {entry.type} · {entry.editie}
           {entry.is_box && entry.box_name ? ` · ${t("admin_station_box_label", entry.box_name)}` : ""}
         </p>
+        {(entry.cut || entry.label || entry.region || entry.audio_languages?.length || entry.subtitle_languages?.length) && (
+          <p className="text-xs text-muted-foreground">
+            {[
+              entry.cut,
+              entry.label,
+              entry.region ? (entry.region === "Regiovrij" ? t("details_region_free") : t("details_region_value", entry.region)) : null,
+              entry.audio_languages?.length ? `${t("details_audio")}: ${entry.audio_languages.map((code) => code.toUpperCase()).join(", ")}` : null,
+              entry.subtitle_languages?.length ? `${t("details_subtitles")}: ${entry.subtitle_languages.map((code) => code.toUpperCase()).join(", ")}` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
       </div>
     </div>
   );

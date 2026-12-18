@@ -36,6 +36,18 @@ export const bulkPatchSchema = z.object({
 
 const nullableString = (max: number) => z.string().max(max).nullable();
 
+const iso639 = z.string().trim().toLowerCase().regex(/^[a-z]{2}$/);
+
+/** Release details stored on barcodes and copied onto a new collection copy.
+ * Unknown keys are dropped. Languages are 2-letter ISO 639-1 codes. */
+export const barcodeReleaseMetaSchema = z.object({
+  cut: z.string().trim().max(60).nullable().optional(),
+  label: z.string().trim().max(80).nullable().optional(),
+  region: z.string().trim().max(20).nullable().optional(),
+  audioLanguages: z.array(iso639).max(20).nullable().optional(),
+  subtitleLanguages: z.array(iso639).max(40).nullable().optional(),
+});
+
 /** A collection_items row as handed back by "undo": only real columns. */
 export const restoreRowSchema = z.object({
   id: z.string().uuid(),

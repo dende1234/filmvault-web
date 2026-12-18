@@ -12,7 +12,8 @@ import { logAdminAction } from "@/lib/admin/log";
 import { after } from "next/server";
 import { sendPushToUser } from "@/lib/push";
 import { isMissingError } from "@/lib/admin/migrations";
-import { detailsColumns } from "@/lib/copy-details";
+import { barcodeMetaPatch, detailsColumns, type CopyDetailsInput } from "@/lib/copy-details";
+import { barcodeReleaseMetaSchema } from "@/lib/validation";
 import { seasonsField } from "@/lib/seasons";
 import { getCollectionIdsContainingBarcode, getCollectionIdsContainingMovie } from "@/actions/collections";
 import { findBarcodesByCode } from "@/actions/barcodes";
@@ -64,17 +65,44 @@ export async function adminRegisterBarcode(
   type: string,
   editie: string,
   seasons?: number[] | null,
+  meta?: CopyDetailsInput | null,
 ): Promise<string> {
   await requireAdmin();
   const existing = await findBarcodesByCode(barcode);
   if (existing.length > 0) throw new BarcodeAlreadyRegisteredError(existing[0].tmdb_movie_id);
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("barcodes")
-    .insert({ tmdb_movie_id: tmdbMovieId, barcode, type, editie, ...seasonsField(tmdbMovieId < 0 ? seasons : null) })
-    .select("id")
-    .single();
+  const release = meta ? barcodeMetaPatch(barcodeReleaseMetaSchema.parse(meta)) : null;
+  // seasonsField's `{}` | `{ seasons }` union only type-checks when it is
+  // spread straight into the insert, same as the other barcode writes.
+  let { data, error } = release
+    ? await supabase.from("barcodes").insert({
+        tmdb_movie_id: tmdbMovieId,
+        barcode,
+        type,
+        editie,
+        ...seasonsField(tmdbMovieId < 0 ? seasons : null),
+        cut: release.cut,
+        label: release.label,
+        region: release.region,
+        audio_languages: release.audio_languages,
+        subtitle_languages: release.subtitle_languages,
+      }).select("id").single()
+    : await supabase.from("barcodes").insert({
+        tmdb_movie_id: tmdbMovieId,
+        barcode,
+        type,
+        editie,
+        ...seasonsField(tmdbMovieId < 0 ? seasons : null),
+      }).select("id").single();
+  // barcode_release_meta.sql not applied yet: register the barcode without those columns.
+  if (error && isMissingError(error) && release) {
+    ({ data, error } = await supabase
+      .from("barcodes")
+      .insert({ tmdb_movie_id: tmdbMovieId, barcode, type, editie, ...seasonsField(tmdbMovieId < 0 ? seasons : null) })
+      .select("id")
+      .single());
+  }
   if (error) {
     // 23505 = unique_violation (barcodes_unique.sql): another insert won the
     // race between the findBarcodesByCode check above and this insert.
@@ -84,6 +112,7 @@ export async function adminRegisterBarcode(
     }
     throw error;
   }
+  if (!data) throw new Error("barcode_register_failed");
   await logAdminAction("barcode_register", { type: "barcode", id: barcode }, { tmdbMovieId, type, editie });
   return data.id as string;
 }
@@ -91,12 +120,25 @@ export async function adminRegisterBarcode(
 /** Admin-only: corrects an existing master film-list entry (e.g. a wrongly
  * registered type/editie), or removes it entirely. Relies on the
  * admin-only barcodes UPDATE/DELETE RLS policies in admin_tools.sql. */
-export async function updateBarcodeDetails(barcodeId: string, type: string, editie: string): Promise<void> {
+export async function updateBarcodeDetails(
+  barcodeId: string,
+  type: string,
+  editie: string,
+  meta?: CopyDetailsInput | null,
+): Promise<"ok" | "not_ready"> {
   await requireAdmin();
   const supabase = await createClient();
-  const { error } = await supabase.from("barcodes").update({ type, editie }).eq("id", barcodeId);
+  const release = meta === undefined ? null : barcodeMetaPatch(barcodeReleaseMetaSchema.parse(meta));
+  const { error } = await supabase.from("barcodes").update({ type, editie, ...(release ?? {}) }).eq("id", barcodeId);
+  if (error && release && isMissingError(error)) {
+    const { error: basicError } = await supabase.from("barcodes").update({ type, editie }).eq("id", barcodeId);
+    if (basicError) throw basicError;
+    await logAdminAction("barcode_update", { type: "barcode", id: barcodeId }, { type, editie });
+    return "not_ready";
+  }
   if (error) throw error;
-  await logAdminAction("barcode_update", { type: "barcode", id: barcodeId }, { type, editie });
+  await logAdminAction("barcode_update", { type: "barcode", id: barcodeId }, { type, editie, ...(release ?? {}) });
+  return "ok";
 }
 
 export async function deleteBarcode(barcodeId: string): Promise<void> {
@@ -117,6 +159,38 @@ async function getPendingBarcodeById(supabase: Awaited<ReturnType<typeof createC
 async function barcodeAlreadyExists(supabase: Awaited<ReturnType<typeof createClient>>, tmdbMovieId: number, barcode: string) {
   const { data } = await supabase.from("barcodes").select("id").eq("tmdb_movie_id", tmdbMovieId).eq("barcode", barcode);
   return (data ?? []).length > 0;
+}
+
+function pendingReleaseColumns(pending: PendingBarcode) {
+  return detailsColumns({
+    cut: pending.cut,
+    region: pending.region,
+    label: pending.label,
+    audioLanguages: pending.audio_languages,
+    subtitleLanguages: pending.subtitle_languages,
+  });
+}
+
+/** Writes submitted release details onto an existing catalogue row, but only
+ * into columns that are still null. A missing column (migration not run) is ignored. */
+async function fillBarcodeReleaseGaps(supabase: Awaited<ReturnType<typeof createClient>>, pending: PendingBarcode) {
+  const patch = pendingReleaseColumns(pending);
+  if (Object.keys(patch).length === 0) return;
+  const { data, error } = await supabase
+    .from("barcodes")
+    .select("id, cut, label, region, audio_languages, subtitle_languages")
+    .eq("tmdb_movie_id", pending.tmdb_movie_id)
+    .eq("barcode", pending.barcode)
+    .maybeSingle();
+  if (isMissingError(error) || error || !data) return;
+  const row = data as { id: string; cut: string | null; label: string | null; region: string | null; audio_languages: string[] | null; subtitle_languages: string[] | null };
+  const update: Record<string, unknown> = {};
+  for (const key of ["cut", "label", "region", "audio_languages", "subtitle_languages"] as const) {
+    if (row[key] == null && patch[key] != null) update[key] = patch[key];
+  }
+  if (Object.keys(update).length === 0) return;
+  const { error: updateError } = await supabase.from("barcodes").update(update).eq("id", row.id);
+  if (updateError && !isMissingError(updateError)) throw updateError;
 }
 
 /** Push to the submitter(s) once the review is done (lib/push.ts). Runs
@@ -184,14 +258,27 @@ export async function approvePendingBarcode(pendingFromClient: PendingBarcode): 
   if (statusError) throw statusError;
 
   if (!(await barcodeAlreadyExists(supabase, pending.tmdb_movie_id, pending.barcode))) {
-    const { error } = await supabase.from("barcodes").insert({
+    const release = pendingReleaseColumns(pending);
+    let { error } = await supabase.from("barcodes").insert({
       tmdb_movie_id: pending.tmdb_movie_id,
       barcode: pending.barcode,
       type: pending.type ?? "DVD",
       editie: pending.editie ?? "Normaal",
       ...seasonsField(pending.seasons),
+      ...release,
     });
+    if (error && isMissingError(error)) {
+      ({ error } = await supabase.from("barcodes").insert({
+        tmdb_movie_id: pending.tmdb_movie_id,
+        barcode: pending.barcode,
+        type: pending.type ?? "DVD",
+        editie: pending.editie ?? "Normaal",
+        ...seasonsField(pending.seasons),
+      }));
+    }
     if (error) throw error;
+  } else {
+    await fillBarcodeReleaseGaps(supabase, pending);
   }
 
   const links = await getPendingBarcodeCollectionLinks([pending.id]);
@@ -274,7 +361,8 @@ export async function approvePendingBox(pendingRowsFromClient: PendingBarcode[])
 
   for (const row of pendingRows) {
     if (!(await barcodeAlreadyExists(supabase, row.tmdb_movie_id, row.barcode))) {
-      const { error } = await supabase.from("barcodes").insert({
+      const release = pendingReleaseColumns(row);
+      let { error } = await supabase.from("barcodes").insert({
         tmdb_movie_id: row.tmdb_movie_id,
         barcode: row.barcode,
         type: row.type ?? "DVD",
@@ -282,8 +370,22 @@ export async function approvePendingBox(pendingRowsFromClient: PendingBarcode[])
         is_box: true,
         box_group_id: boxGroupId,
         box_name: boxName,
+        ...release,
       });
+      if (error && isMissingError(error)) {
+        ({ error } = await supabase.from("barcodes").insert({
+          tmdb_movie_id: row.tmdb_movie_id,
+          barcode: row.barcode,
+          type: row.type ?? "DVD",
+          editie: row.editie ?? "Normaal",
+          is_box: true,
+          box_group_id: boxGroupId,
+          box_name: boxName,
+        }));
+      }
       if (error) throw error;
+    } else {
+      await fillBarcodeReleaseGaps(supabase, row);
     }
   }
 
@@ -310,6 +412,13 @@ export async function approvePendingBox(pendingRowsFromClient: PendingBarcode[])
         is_box: true,
         box_group_id: boxGroupId,
         box_name: boxName,
+        ...detailsColumns({
+          cut: row.cut,
+          region: row.region,
+          label: row.label,
+          audioLanguages: row.audio_languages,
+          subtitleLanguages: row.subtitle_languages,
+        }),
       }));
     });
     const { error } = await supabase.from("collection_items").insert(inserts);

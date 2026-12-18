@@ -6,6 +6,7 @@ import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n/locale-provider";
+import { catalogReleaseDetails } from "@/lib/copy-details";
 import { editionLabel } from "@/lib/edition-label";
 import { createCollection, getUserCollections } from "@/actions/collections";
 import { addBarcodesToCollections, getBarcodesForMovie, getOwnedCopiesOfTitle, type OwnedCopy } from "@/actions/barcodes";
@@ -268,11 +269,29 @@ export function AddToCollectionDialog({
                             })
                           }
                         />
-                        {t("barcode_type_editie_line", b.barcode, b.type, editionLabel(b.editie, locale))}
-                        {series && <span className="text-muted-foreground"> · {seasonsLabel(b.seasons, regularTotal)}</span>}
+                        <span>
+                          {t("barcode_type_editie_line", b.barcode, b.type, editionLabel(b.editie, locale))}
+                          {series && <span className="text-muted-foreground"> · {seasonsLabel(b.seasons, regularTotal)}</span>}
+                          {catalogReleaseDetails(b) && (
+                            <span className="block text-xs text-muted-foreground">
+                              {[
+                                b.cut,
+                                b.label,
+                                b.region ? (b.region === "Regiovrij" ? t("details_region_free") : t("details_region_value", b.region)) : null,
+                                b.audio_languages?.length ? b.audio_languages.map((code) => code.toUpperCase()).join(", ") : null,
+                                b.subtitle_languages?.length ? b.subtitle_languages.map((code) => code.toUpperCase()).join(", ") : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          )}
+                        </span>
                       </label>
                     ))}
                   </div>
+                  {existingBarcodes.some((barcode) => selectedExisting.has(barcode.id) && catalogReleaseDetails(barcode)) && (
+                    <p className="mt-2 text-xs text-muted-foreground">{t("add_to_collection_from_catalog")}</p>
+                  )}
                 </>
               )}
             </div>}
