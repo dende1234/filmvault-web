@@ -73,3 +73,31 @@ export const restoreRowSchema = z.object({
   tags: z.array(z.string().max(40)).nullable(),
   condition: condition.nullable(),
 });
+
+const seasonNumber = z.number().int().min(0).max(500);
+
+/** Admin edit of one `public.barcodes` row. Unknown keys (including the
+ * generated `media_kind`) are dropped. Optional release columns stay
+ * optional so a save still parses before that migration has run. */
+export const barcodeCatalogUpdateSchema = z.object({
+  barcode: z.string().trim().min(1).max(64),
+  tmdb_movie_id: z.number().int().min(-2_147_483_648).max(2_147_483_647).refine((id) => id !== 0),
+  type: z.string().trim().min(1).max(80),
+  editie: z.string().trim().min(1).max(120),
+  seasons: z.array(seasonNumber).max(100).nullable(),
+  is_box: z.boolean(),
+  box_name: z
+    .string()
+    .trim()
+    .max(200)
+    .nullable()
+    .transform((value) => value || null),
+  box_group_id: z.string().uuid().nullable(),
+  cut: z.string().trim().max(60).nullable().optional(),
+  label: z.string().trim().max(80).nullable().optional(),
+  region: z.string().trim().max(20).nullable().optional(),
+  audio_languages: z.array(z.string().trim().min(1).max(8)).max(20).nullable().optional(),
+  subtitle_languages: z.array(z.string().trim().min(1).max(8)).max(40).nullable().optional(),
+});
+
+export type BarcodeCatalogUpdate = z.infer<typeof barcodeCatalogUpdateSchema>;
