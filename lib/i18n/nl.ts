@@ -107,6 +107,8 @@ export const nl = {
   login_error_fallback: "Inloggen is mislukt. Controleer je gegevens en probeer het opnieuw.",
 
   register_title: "Account aanmaken",
+  register_meta_title: "Gratis account aanmaken",
+  register_meta_description: "Maak een gratis Filmory-account en houd je dvd's, Blu-rays en 4K UHD's bij.",
   newsletter_label: "Nieuwsbrief",
   newsletter_opt_in_label: "Ja, stuur me af en toe nieuws over releases en nieuwe functies. Afmelden kan altijd.",
   newsletter_opt_in_on: "Je ontvangt de nieuwsbrief",

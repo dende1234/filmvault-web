@@ -49,6 +49,7 @@ Collection onboarding and growth:
 31. `series_seasons.sql` — series need their seasons (also in a box): box approval keeps them, admins can set them on a submission; also re-run `add_barcode_later.sql`
 32. `barcode_release_meta.sql` — label, region, audio, subtitles and cut on `barcodes`, copied from an approval without blanking existing catalogue values; public read for `/uitgave` pages. Re-run after `auto_approve.sql` and `series_seasons.sql`
 33. `barcode_metadata_suggestions.sql` — members suggest or correct those release fields from `/uitgave/[barcode]`; admins approve or reject on `/admin/metadata-suggestions`. Approval updates `barcodes` and never writes `media_kind`. Run after `barcode_release_meta.sql`.
+34. `auto_create_profile.sql` — insert a `public.profiles` row when an `auth.users` row is created (`on conflict (id) do nothing`), and backfill accounts that never got one. A failure inside the trigger does not block sign-up. Run after `growth_tracking.sql` (newsletter columns) and `protect_admin_flag.sql`.
 
 
 Apply `owned_releases.sql` and `collection_growth.sql` before deploying the collection onboarding changes.

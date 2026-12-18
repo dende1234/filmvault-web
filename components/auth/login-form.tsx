@@ -5,12 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "@/actions/auth";
 import { useT } from "@/lib/i18n/locale-provider";
-import { applyReturnPath } from "@/lib/return-path";
+import { applyReturnPath, authHref } from "@/lib/return-path";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function LoginForm({ nextPath }: { nextPath: string | null }) {
+export function LoginForm({ nextPath, refCode }: { nextPath: string | null; refCode: string | null }) {
   const { t } = useT();
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -18,6 +18,7 @@ export function LoginForm({ nextPath }: { nextPath: string | null }) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const destination = applyReturnPath(nextPath);
+  const registerHref = authHref("register", { next: nextPath, ref: refCode });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -70,7 +71,7 @@ export function LoginForm({ nextPath }: { nextPath: string | null }) {
         <Link href="/forgot-password" className="font-medium text-primary hover:underline">
           {t("login_forgot_password")}
         </Link>
-        <Link href="/register" className="font-medium text-primary hover:underline">
+        <Link href={registerHref} className="font-medium text-primary hover:underline">
           {t("login_register_link")}
         </Link>
       </div>

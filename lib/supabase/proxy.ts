@@ -1,13 +1,27 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { applyReturnPath } from "@/lib/return-path";
+import { applyReturnPath, campaignRef } from "@/lib/return-path";
 
 // Redirects an unauthenticated visitor away from everything except these.
 const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/privacy"];
 // Unlike login/register, these stay reachable regardless of auth state —
 // no redirect either way (a logged-in user must still be able to read the
 // privacy policy from their account, not get bounced back to /dashboard).
-const ALWAYS_ACCESSIBLE_PATHS = ["/voorbeeld", "/privacy", "/gids", "/c/", "/v/", "/feedback", "/nieuwsbrief", "/catalogus", "/uitgave", "/titel"];
+const ALWAYS_ACCESSIBLE_PATHS = [
+  "/voorbeeld",
+  "/privacy",
+  "/gids",
+  "/c/",
+  "/v/",
+  "/feedback",
+  "/nieuwsbrief",
+  "/catalogus",
+  "/uitgave",
+  "/titel",
+  // Confirmation link lands here before a session cookie exists. The route
+  // exchanges the code itself; the proxy must not bounce it to /login first.
+  "/auth/callback",
+];
 
 // First-party acquisition source, kept 30 days and recorded once on signup
 // (actions/profile.ts). Not a tracking cookie: it holds only a campaign
@@ -20,10 +34,7 @@ const LOCALE_CHECKED_COOKIE = "fv_lc";
 const SOURCE_MAX_AGE = 60 * 60 * 24 * 30;
 
 function sourceFrom(request: NextRequest): string | null {
-  const raw = request.nextUrl.searchParams.get("ref") ?? request.nextUrl.searchParams.get("utm_source");
-  if (!raw) return null;
-  const clean = raw.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 64);
-  return clean || null;
+  return campaignRef(request.nextUrl.searchParams.get("ref") ?? request.nextUrl.searchParams.get("utm_source"));
 }
 
 /** Refreshes the Supabase session on every request and gates authenticated

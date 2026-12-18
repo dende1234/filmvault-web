@@ -19,6 +19,7 @@ import {
   titleOverviewPath,
   type PublicTitleFacts,
 } from "@/lib/public-title";
+import { authHref } from "@/lib/return-path";
 import { SITE_URL } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 import { parseTitleId, titleHref, type TitleKind } from "@/lib/titles";
@@ -132,7 +133,8 @@ export default async function TitlePage({ params }: Props) {
         ? format(dict.tonight_episode_runtime, facts.runtime)
         : format(dict.movie_runtime_minutes, facts.runtime);
   const metaLine = [facts.year, seasonLabel, runtimeLabel].filter(Boolean).join(" · ");
-  const addHref = loggedIn ? titleHref(parsed.titleId) : "/register?ref=titel";
+  const signupHref = authHref("register", { ref: "titel", next: path });
+  const addHref = loggedIn ? titleHref(parsed.titleId) : signupHref;
 
   return (
     <GuideShell>
@@ -186,7 +188,7 @@ export default async function TitlePage({ params }: Props) {
           </Button>
           {!loggedIn && (
             <Button asChild variant="outline">
-              <Link href="/register?ref=titel">{dict.uitgave_cta_signup}</Link>
+              <Link href={signupHref}>{dict.uitgave_cta_signup}</Link>
             </Button>
           )}
         </div>

@@ -16,6 +16,7 @@ import { languageName } from "@/lib/copy-details";
 import { getLocale } from "@/lib/preferences";
 import { storedMeta } from "@/lib/metadata-suggestion";
 import { clipText, releaseJsonLd, releasePath, yearFromDate, type PublicRelease, type ReleaseTitleInfo } from "@/lib/public-release";
+import { authHref } from "@/lib/return-path";
 import { isSeries, titleHref } from "@/lib/titles";
 import { seasonsShort } from "@/lib/seasons";
 import { SITE_URL } from "@/lib/site";
@@ -119,7 +120,8 @@ export default async function ReleasePage({ params }: Props) {
   const canonical = `${SITE_URL}${releasePath(release.barcode)}`;
   const jsonLd = releaseJsonLd(release, titles, canonical);
   const pending = signedIn ? await getMyMetadataSuggestion(release.barcode) : null;
-  const addHref = signedIn ? titleHref(release.films[0]?.tmdbId ?? 0) : `/register?ref=uitgave`;
+  const signupHref = authHref("register", { ref: "uitgave", next: releasePath(release.barcode) });
+  const addHref = signedIn ? titleHref(release.films[0]?.tmdbId ?? 0) : signupHref;
   const catalogueMeta = storedMeta({
     cut: release.cut,
     label: release.label,
@@ -222,7 +224,7 @@ export default async function ReleasePage({ params }: Props) {
             </Button>
             {!signedIn && (
               <Button asChild variant="outline">
-                <Link href="/register?ref=uitgave">{dict.uitgave_cta_signup}</Link>
+                <Link href={signupHref}>{dict.uitgave_cta_signup}</Link>
               </Button>
             )}
           </div>
