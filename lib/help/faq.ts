@@ -242,6 +242,21 @@ export const HELP_ENTRIES: HelpEntry[] = [
     pages: ["/collections"],
   },
   {
+    id: "tonight",
+    category: "collections",
+    possible: true,
+    q: { nl: "Hoe kies ik iets om vanavond te kijken?", en: "How do I pick something to watch tonight?" },
+    a: {
+      nl: "Open [Wat kijken we vanavond?](/vanavond). Filter op nog niet gekeken, speelduur, genre, formaat of film/serie en tik op **Verras me**. Uitgeleende schijven worden overgeslagen. **Nog een keer** kiest een andere titel.",
+      en: "Open [What are we watching tonight?](/vanavond). Filter by not watched yet, runtime, genre, format or film/series and tap **Surprise me**. Loaned-out discs are skipped. **Another one** picks a different title.",
+    },
+    keywords: {
+      nl: ["vanavond", "verras me", "wat kijken we", "iets kijken", "kies een film"],
+      en: ["tonight", "surprise me", "what to watch", "watch tonight", "pick a film"],
+    },
+    pages: ["/vanavond", "/collections"],
+  },
+  {
     id: "franchises",
     category: "collections",
     possible: true,

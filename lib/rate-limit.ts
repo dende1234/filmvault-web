@@ -8,6 +8,8 @@ export const LIMITS = {
   shelf_scan: { limit: 30, windowSeconds: 24 * 3600 },
   import_match: { limit: 200, windowSeconds: 3600 },
   barcode_suggest: { limit: 120, windowSeconds: 3600 },
+  /** Tonight picker: TMDB runtime/genre lookups for the member's own shelf. */
+  watch_picker: { limit: 120, windowSeconds: 3600 },
 } as const;
 
 export type LimitKey = keyof typeof LIMITS;

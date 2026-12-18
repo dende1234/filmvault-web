@@ -47,6 +47,7 @@ import {
   Sparkles,
   Activity,
   Bell,
+  Clapperboard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/locale-provider";
@@ -200,6 +201,7 @@ export function NavShell({
 
       <SectionLabel>{t("nav_section_collection")}</SectionLabel>
       <NavLink href="/collections" icon={LibraryBig} label={t("collections_label")} onNavigate={close} />
+      <NavLink href="/vanavond" icon={Clapperboard} label={t("nav_tonight")} onNavigate={close} />
       <NavLink href="/scannen" icon={ScanBarcode} label={t("nav_scan")} onNavigate={close} />
       <NavLink href="/wishlist" icon={Bookmark} label={t("nav_wishlist")} onNavigate={close} />
       <details open={!beginner || !["/dashboard", "/collections", "/scannen", "/wishlist"].some((p) => isActive(pathname, p))}>
