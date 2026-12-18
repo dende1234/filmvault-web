@@ -15,6 +15,7 @@ import { z } from "zod";
 import { normalizeBarcode } from "@/lib/barcode";
 import { isMissingError } from "@/lib/admin/migrations";
 import { seasonsField } from "@/lib/seasons";
+import { catalogReleaseColumns } from "@/lib/copy-details";
 import { getCollectionIdsContainingBarcode, getCollectionIdsContainingMovie } from "@/actions/collections";
 import { saveOwnedRelease } from "@/actions/owned-releases";
 import type { Barcode, BoxFilmInput, CollectionItem, NewBarcodeInput } from "@/types/database";
@@ -102,6 +103,8 @@ export async function addExistingBarcodesToCollections(
       type: barcode.type,
       editie: barcode.editie,
       ...seasonsField(barcode.seasons),
+      // Verified release details from the master list. The copy page can still change them.
+      ...catalogReleaseColumns(barcode),
     }));
   });
   if (inserts.length > 0) {
@@ -131,9 +134,11 @@ export async function addKnownBoxToCollections(
   editie: string,
   collectionIds: string[],
 ): Promise<Set<string>> {
-  if (!(await findBarcodesByCode(barcode)).length) {
+  const catalog = await findBarcodesByCode(barcode);
+  if (!catalog.length) {
     return saveOwnedRelease({ barcode, type, editie, boxName: boxName ?? "Box", films }, collectionIds);
   }
+  const byTitle = new Map(catalog.map((row) => [row.tmdb_movie_id, row]));
   const supabase = await createClient();
   const alreadyContainingLists = await Promise.all(
     films.map((f) => getCollectionIdsContainingMovie(f.tmdb_movie_id, collectionIds)),
@@ -156,6 +161,8 @@ export async function addKnownBoxToCollections(
         is_box: true,
         box_group_id: boxGroupId,
         box_name: boxName,
+        ...seasonsField(film.seasons ?? byTitle.get(film.tmdb_movie_id)?.seasons),
+        ...catalogReleaseColumns(byTitle.get(film.tmdb_movie_id)),
       }));
     });
     const { error } = await supabase.from("collection_items").insert(inserts);
@@ -248,7 +255,15 @@ export type ScannedBarcodeResult =
       barcode: string;
       title: { id: number; title: string; poster: string | null };
       /** The scanned release as registered on the master list. */
-      release: { type: string; editie: string };
+      release: {
+        type: string;
+        editie: string;
+        cut?: string | null;
+        label?: string | null;
+        region?: string | null;
+        audio_languages?: string[] | null;
+        subtitle_languages?: string[] | null;
+      };
       /** That master-list row, to add this release straight to collections. */
       barcodeRow: Barcode;
       /** Copies of exactly this release (same barcode) you already own. */
@@ -263,7 +278,12 @@ export type ScannedBarcodeResult =
       boxName: string | null;
       type: string;
       editie: string;
-      films: { tmdb_movie_id: number; movie_title: string; movie_poster: string | null }[];
+      cut?: string | null;
+      label?: string | null;
+      region?: string | null;
+      audio_languages?: string[] | null;
+      subtitle_languages?: string[] | null;
+      films: { tmdb_movie_id: number; movie_title: string; movie_poster: string | null; seasons?: number[] | null }[];
       /** This box, if you already own it. */
       owned: OwnedCopy[];
     };
@@ -315,6 +335,19 @@ function toOwnedCopies(rows: OwnedRow[]): OwnedCopy[] {
   return Array.from(byGroup.values());
 }
 
+/** First non-empty release detail across the rows of one EAN (a box shares them). */
+function sharedCatalogMeta(rows: Barcode[]) {
+  const text = (key: "cut" | "label" | "region") => rows.find((row) => row[key]?.trim())?.[key] ?? null;
+  const list = (key: "audio_languages" | "subtitle_languages") => rows.find((row) => (row[key]?.length ?? 0) > 0)?.[key] ?? null;
+  return {
+    cut: text("cut"),
+    label: text("label"),
+    region: text("region"),
+    audio_languages: list("audio_languages"),
+    subtitle_languages: list("subtitle_languages"),
+  };
+}
+
 /** What a scanned barcode is on the master film list: one film/series,
  * a box, or unknown (then the user picks the title and it goes to approval). */
 export async function lookupScannedBarcode(raw: string): Promise<ScannedBarcodeResult> {
@@ -343,11 +376,18 @@ export async function lookupScannedBarcode(raw: string): Promise<ScannedBarcodeR
     const films = await Promise.all(
       ids.map(async (id) => {
         const detail = await getTitleDetail(id, locale).catch(() => null);
-        return { tmdb_movie_id: id, movie_title: detail?.title ?? `TMDB #${id}`, movie_poster: detail?.poster_path ?? null };
+        const row = known.find((b) => b.tmdb_movie_id === id);
+        return {
+          tmdb_movie_id: id,
+          movie_title: detail?.title ?? `TMDB #${id}`,
+          movie_poster: detail?.poster_path ?? null,
+          seasons: row?.seasons ?? null,
+        };
       }),
     );
     const first = known.find((b) => b.box_group_id) ?? known[0];
     const ownedRows = first.box_group_id ? await ownedCopies({ boxGroupId: first.box_group_id }) : [];
+    const meta = sharedCatalogMeta(known);
     return {
       owned: toOwnedCopies(ownedRows),
       kind: "box",
@@ -356,6 +396,7 @@ export async function lookupScannedBarcode(raw: string): Promise<ScannedBarcodeR
       boxName: first.box_name,
       type: first.type,
       editie: first.editie,
+      ...meta,
       films,
     };
   }
@@ -369,7 +410,15 @@ export async function lookupScannedBarcode(raw: string): Promise<ScannedBarcodeR
     kind: "title",
     barcode,
     title: { id: known[0].tmdb_movie_id, title: detail?.title ?? `TMDB #${known[0].tmdb_movie_id}`, poster: detail?.poster_path ?? null },
-    release: { type: known[0].type, editie: known[0].editie },
+    release: {
+      type: known[0].type,
+      editie: known[0].editie,
+      cut: known[0].cut ?? null,
+      label: known[0].label ?? null,
+      region: known[0].region ?? null,
+      audio_languages: known[0].audio_languages ?? null,
+      subtitle_languages: known[0].subtitle_languages ?? null,
+    },
     barcodeRow: known[0],
     owned: toOwnedCopies(same),
     otherEditions: toOwnedCopies(other),

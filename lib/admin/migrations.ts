@@ -70,6 +70,7 @@ export const MIGRATIONS: Migration[] = [
   { file: "series_seasons.sql", probe: null, note: "function" },
   { file: "media_types_check.sql", probe: null, note: "trigger" },
   { file: "add_barcode_later.sql", probe: { kind: "rpc", fn: "add_barcode_to_copy", args: { p_item_group_id: "00000000-0000-0000-0000-000000000000", p_barcode: "" } } },
+  { file: "barcode_release_meta.sql", probe: { kind: "column", table: "barcodes", column: "label" } },
 ];
 
 /** PostgREST/Postgres codes for "this table, column or function doesn't exist". */

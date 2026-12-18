@@ -107,8 +107,8 @@ export const HELP_ENTRIES: HelpEntry[] = [
     possible: true,
     q: { nl: "Kan ik de cut, regio, talen of het label van een exemplaar vastleggen?", en: "Can I record the cut, region, languages or label of a copy?" },
     a: {
-      nl: "Ja. Open de film in je collectie en vul **Details van dit exemplaar** in: cut (Theatrical, Extended, Director's Cut…), regiocode, audiotalen, ondertitels en label (Criterion, Arrow…).",
-      en: "Yes. Open the film in your collection and fill in **Details of this copy**: cut (Theatrical, Extended, Director's Cut…), region code, audio languages, subtitles and label (Criterion, Arrow…).",
+      nl: "Ja. Open de film in je collectie en vul **Details van dit exemplaar** in: cut (Theatrical, Extended, Director's Cut…), regiocode, audiotalen, ondertitels en label (Criterion, Arrow…). Scan je een barcode die al in de filmlijst staat, dan worden die gegevens overgenomen; je kunt ze daarna nog aanpassen.",
+      en: "Yes. Open the film in your collection and fill in **Details of this copy**: cut (Theatrical, Extended, Director's Cut…), region code, audio languages, subtitles and label (Criterion, Arrow…). When you scan a barcode already on the film list, those details are filled in; you can still change them afterwards.",
     },
     keywords: { nl: ["cut", "versie", "regiocode", "regio", "audiotalen", "ondertitels", "label", "uitgever", "extended", "director's cut"], en: ["cut", "region", "region code", "audio languages", "subtitles", "label", "publisher", "extended"] },
     pages: ["/collections"],

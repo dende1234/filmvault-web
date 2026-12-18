@@ -79,6 +79,54 @@ export type CopyDetailsInput = {
   subtitleLanguages?: string[] | null;
 };
 
+/** Catalogue release fields, as stored on `barcodes` (barcode_release_meta.sql). */
+export type CatalogReleaseMeta = {
+  cut?: string | null;
+  label?: string | null;
+  region?: string | null;
+  audio_languages?: string[] | null;
+  subtitle_languages?: string[] | null;
+};
+
+/** Details to pre-fill on a new copy from a known barcode. Empty fields are
+ * left out so the caller does not send columns it does not have. */
+export function catalogReleaseDetails(row: CatalogReleaseMeta | null | undefined): CopyDetailsInput | null {
+  if (!row) return null;
+  const details: CopyDetailsInput = {
+    cut: row.cut ?? null,
+    label: row.label ?? null,
+    region: row.region ?? null,
+    audioLanguages: row.audio_languages ?? null,
+    subtitleLanguages: row.subtitle_languages ?? null,
+  };
+  return Object.keys(detailsColumns(details)).length > 0 ? details : null;
+}
+
+/** Columns for a collection_items insert that inherits a known release. */
+export function catalogReleaseColumns(row: CatalogReleaseMeta | null | undefined): Record<string, unknown> {
+  return detailsColumns(catalogReleaseDetails(row));
+}
+
+/** Admin write: empty fields become null so a cleared label is actually cleared. */
+export function barcodeMetaPatch(d: CopyDetailsInput | null | undefined): {
+  cut: string | null;
+  label: string | null;
+  region: string | null;
+  audio_languages: string[] | null;
+  subtitle_languages: string[] | null;
+} {
+  const cut = d?.cut?.trim().slice(0, 60) || null;
+  const label = d?.label?.trim().slice(0, 80) || null;
+  const region = d?.region?.trim().slice(0, 20) || null;
+  return {
+    cut,
+    label,
+    region,
+    audio_languages: cleanLanguages(d?.audioLanguages)?.slice(0, 20) ?? null,
+    subtitle_languages: cleanLanguages(d?.subtitleLanguages)?.slice(0, 40) ?? null,
+  };
+}
+
 /** Only the details that are set, as collection_items / pending_barcodes
  * columns — so nothing is sent (or overwritten) when a field is empty. */
 export function detailsColumns(d: CopyDetailsInput | null | undefined): Record<string, unknown> {

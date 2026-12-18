@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import { barcodeCatalogUpdateSchema } from "@/lib/validation";
 import {
   catalogEditHref,
+  catalogHasFilters,
   catalogListHref,
+  catalogMetaFallback,
   catalogOrFilter,
   catalogSearchTerm,
   catalogUpdateBody,
   catalogueTitleIds,
   mergeSeasonOptions,
   mergeTitleIds,
+  missingReleaseMetaFields,
+  missingReleaseMetaFilter,
   parseCatalogQuery,
+  releasePageHref,
   releaseYear,
   shouldSearchTitles,
 } from "@/lib/admin/barcode-catalog";
@@ -56,11 +61,32 @@ describe("barcode catalogue search", () => {
 
   it("keeps filters in the list and edit links", () => {
     const query = parseCatalogQuery({ q: "Dune", type: "DVD", editie: "Steelbook", kind: "movie", page: "2" });
+    expect(query.missingMeta).toBe(false);
+    expect(catalogHasFilters(query)).toBe(true);
     expect(catalogListHref(query)).toBe("/admin/manage-films?q=Dune&type=DVD&editie=Steelbook&kind=movie&page=2");
     expect(catalogEditHref("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", query)).toBe(
       "/admin/manage-films/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee?q=Dune&type=DVD&editie=Steelbook&kind=movie&page=2",
     );
-    expect(parseCatalogQuery({ kind: "box", page: "-3" })).toMatchObject({ kind: "", page: 0 });
+    expect(parseCatalogQuery({ kind: "box", page: "-3" })).toMatchObject({ kind: "", page: 0, missingMeta: false });
+  });
+
+  it("keeps the missing-metadata filter in the list and edit links", () => {
+    const query = parseCatalogQuery({ meta: "missing", q: "Dune", page: "1" });
+    expect(query.missingMeta).toBe(true);
+    expect(catalogHasFilters(query)).toBe(true);
+    expect(catalogListHref(query)).toBe("/admin/manage-films?q=Dune&meta=missing&page=1");
+    expect(catalogEditHref("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", query)).toBe(
+      "/admin/manage-films/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee?q=Dune&meta=missing&page=1",
+    );
+    expect(parseCatalogQuery({ meta: "no" }).missingMeta).toBe(false);
+    expect(catalogHasFilters(parseCatalogQuery({}))).toBe(false);
+  });
+
+  it("links a barcode to its public release page", () => {
+    expect(releasePageHref("8712345678901")).toBe("/uitgave/8712345678901");
+    expect(releasePageHref(" 8712 3456 ")).toBe("/uitgave/8712%203456");
+    expect(releasePageHref("  ")).toBeNull();
+    expect(releasePageHref(null)).toBeNull();
   });
 
   it("reads a four-digit year", () => {
@@ -128,5 +154,48 @@ describe("barcode catalogue update", () => {
 
   it("caps merged title ids", () => {
     expect(mergeTitleIds([1, 1], [0, -5]).length).toBe(2);
+  });
+});
+
+const complete = {
+  label: "Criterion",
+  region: "B",
+  audio_languages: ["en", "nl"],
+  subtitle_languages: ["nl"],
+};
+
+describe("missing release metadata", () => {
+  it("builds an or() filter for null and empty label, region and languages", () => {
+    expect(missingReleaseMetaFilter()).toBe(
+      "label.is.null,label.eq.,region.is.null,region.eq.,audio_languages.is.null,audio_languages.eq.{},subtitle_languages.is.null,subtitle_languages.eq.{}",
+    );
+    expect(missingReleaseMetaFilter()).not.toContain("cut");
+  });
+
+  it("lists every required field that is null, blank or an empty language list", () => {
+    expect(missingReleaseMetaFields(complete)).toEqual([]);
+    expect(missingReleaseMetaFields({})).toEqual(["label", "region", "audio_languages", "subtitle_languages"]);
+    expect(
+      missingReleaseMetaFields({
+        label: "  ",
+        region: null,
+        audio_languages: [],
+        subtitle_languages: ["", "  "],
+      }),
+    ).toEqual(["label", "region", "audio_languages", "subtitle_languages"]);
+    expect(missingReleaseMetaFields({ ...complete, region: "" })).toEqual(["region"]);
+    expect(missingReleaseMetaFields({ ...complete, audio_languages: null })).toEqual(["audio_languages"]);
+    expect(missingReleaseMetaFields({ ...complete, subtitle_languages: [] })).toEqual(["subtitle_languages"]);
+  });
+
+  it("treats a missing release-metadata column as unavailable and other errors as thrown", () => {
+    expect(catalogMetaFallback(null)).toBe("ok");
+    expect(catalogMetaFallback(undefined)).toBe("ok");
+    expect(catalogMetaFallback({ code: "PGRST204" })).toBe("unavailable");
+    expect(catalogMetaFallback({ code: "42703" })).toBe("unavailable");
+    expect(catalogMetaFallback({ code: "PGRST205" })).toBe("unavailable");
+    expect(catalogMetaFallback({ code: "23505" })).toBe("throw");
+    expect(catalogMetaFallback({ code: "PGRST100" })).toBe("throw");
+    expect(catalogMetaFallback({})).toBe("throw");
   });
 });
