@@ -91,7 +91,10 @@ test("robots lets search engines read title pages", async ({ request }) => {
 test("the sitemap stays available", async ({ request }) => {
   const response = await request.get("/sitemap.xml");
   expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toMatch(/application\/xml/);
+  expect(response.headers()["cache-control"]).toContain("s-maxage=3600");
   const body = await response.text();
+  expect(body).toContain("<urlset");
   expect(body).toContain("/catalogus");
 });
 
